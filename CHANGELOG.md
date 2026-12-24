@@ -3,6 +3,25 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-24
+
+### Added
+- PDF cover art: PDF books now show their first page as the cover, rendered
+  with Android's `PdfRenderer` and used throughout the app and home-screen
+  widgets. Rendered covers are downsampled and cached, and unreadable,
+  corrupt, or password-protected PDFs fail gracefully without a cover.
+- More reliable book matching: the open book is now matched against KOReader's
+  displayed title using the EPUB title, the filename without its extension,
+  or the custom/display title from the book's `.sdr` sidecar. This lets PDFs,
+  renamed files, and books with custom KOReader metadata pair with their
+  reading stats and cover instead of falling back to the newest stats entry.
+- Android CI and signed release workflow: pushes to `main`, pull requests,
+  `v*` tags, and manual runs test the app and build a debug APK. Tags matching
+  `versionName` build a release APK signed with the repository's release
+  secrets, verify its signature, publish `SHA256SUMS.txt` and a build
+  provenance attestation when available, and create a GitHub Release with the
+  matching `CHANGELOG.md` notes.
+
 ## [0.3.0] - 2026-09-29
 
 ### Added
