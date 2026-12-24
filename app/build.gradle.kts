@@ -9,8 +9,10 @@ plugins {
 
 // Release signing is optional: a keystore is only expected on machines producing distributable
 // builds. Its absence (e.g. F-Droid's build server, a fresh checkout) yields an unsigned release
-// APK rather than a failed build.
-val releaseKeystoreProperties = File(System.getProperty("user.home"), "keystores/koreader-companion-release.properties")
+// APK rather than a failed build. -PkoreaderReleaseSigningProperties=<file> overrides the default
+// properties path (used by CI after decoding the keystore from repository secrets).
+val releaseKeystoreProperties = providers.gradleProperty("koreaderReleaseSigningProperties").orNull?.let { File(it) }
+    ?: File(System.getProperty("user.home"), "keystores/koreader-companion-release.properties")
 val releaseSigningProps = if (releaseKeystoreProperties.exists()) {
     Properties().apply { load(releaseKeystoreProperties.inputStream()) }
 } else null
