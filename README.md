@@ -198,6 +198,109 @@ else needs it.
 - Module dependencies use type-safe project accessors (`projects.domain`, not `project(":domain")`)
   — the latter is deprecated under Gradle 9/10.
 
+## Releasing
+
+CI and releases run through `.github/workflows/android-ci.yml`, mirroring the Quoo / Media Widget
+workflow:
+
+- Pushes to `main`, pull requests to `main`, `v*` tags, and manual dispatches run the **build** job
+  (`./gradlew test assembleDebug`) and upload the debug APK as the
+  `koreader-companion-debug-apk` artifact (kept for 14 days).
+- Branch pushes and pull requests skip documentation-only changes via `paths-ignore` (`docs/**`,
+  `**.md`, `*.png`, `*.jpg`, `*.jpeg`, `*.gif`, `*.webp`, `*.svg`). GitHub does not evaluate path
+  filters for tag pushes, so every `v*` tag still runs the full build + release pipeline.
+- The **release** job runs only for `v*` tags (or a manual run with a tag entered), after the build
+  job passes: it verifies the tag matches `versionName`, builds a signed release APK, verifies its
+  signature with `apksigner`, writes `SHA256SUMS.txt`, requests a GitHub build provenance
+  attestation, and creates (or updates) the GitHub Release.
+
+Before tagging a release:
+
+1. Add the release notes to `CHANGELOG.md` under a heading like `## [0.4.0] - YYYY-MM-DD`.
+2. Bump `versionCode` (increment by 1) and `versionName` in `app/build.gradle.kts` so `versionName`
+   matches the tag without its leading `v`. The workflow does not rewrite these for you.
+3. Commit, then create and push the tag:
+
+   ```
+   git tag v0.4.0
+   git push origin v0.4.0
+   ```
+
+The release contains `koreader-companion-v<version>.apk` (for example
+`koreader-companion-v0.4.0.apk`), `SHA256SUMS.txt`, and — when GitHub creates it — the attestation
+bundle `koreader-companion-v<version>.apk.attestation.json`. Release notes start with a
+`## What's new` section extracted from the matching `CHANGELOG.md` section (a tag like `v0.4` also
+matches `v0.4.0` and vice versa), followed by the APK, commit, signing, workflow run, and
+verification instructions. If no matching section exists, the release is still published without a
+"What's new" section.
+
+To run it manually, open **Actions → Android CI → Run workflow** (the workflow must be on the
+default branch for the button to appear). Leave the optional `tag` input empty to run only the build
+check on the selected ref, or enter an existing tag such as `v0.3.0` to run the build check and
+publish that tag's release. Re-running a release updates its assets and notes.
+
+### Required repository secrets
+
+Configure all four under **Settings → Secrets and variables → Actions** (or with `gh secret set`):
+
+| Secret | Value |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | Base64-encoded contents of the release keystore (`.jks` / `.p12` / `.keystore`) |
+| `RELEASE_KEYSTORE_PASSWORD` | Keystore password |
+| `RELEASE_KEY_ALIAS` | Key alias in the keystore |
+| `RELEASE_KEY_PASSWORD` | Password for that key |
+
+Generate a keystore once and keep it out of the repository (`.gitignore` ignores `*.jks`,
+`*.keystore`, and `keystore.properties`):
+
+```
+keytool -genkeypair -v -keystore release.keystore -storetype PKCS12 \
+  -alias koreader-companion -keyalg RSA -keysize 2048 -validity 10000
+```
+
+To produce the base64 value (single line, no line breaks):
+
+```
+# Linux
+base64 -w0 release.keystore > keystore.b64
+# macOS
+base64 -i release.keystore | tr -d '\n' > keystore.b64
+```
+
+```powershell
+# PowerShell equivalent
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore")) | Set-Content -NoNewline keystore.b64
+```
+
+Then upload the secrets:
+
+```
+gh secret set RELEASE_KEYSTORE_BASE64 < keystore.b64
+gh secret set RELEASE_KEYSTORE_PASSWORD
+gh secret set RELEASE_KEY_ALIAS
+gh secret set RELEASE_KEY_PASSWORD
+```
+
+The workflow decodes the keystore and writes a temporary properties file in the runner's temp
+directory, then passes it to Gradle with `-PkoreaderReleaseSigningProperties=<path>` (the build
+script defaults to `~/keystores/koreader-companion-release.properties` when that Gradle property is
+unset, so local builds are unchanged). If any of the four secrets is missing, the release job fails
+in a preflight check and publishes nothing — unlike Quoo's debug-signed fallback, an unsigned APK
+is never published for a release tag. Local release builds without a keystore still produce an
+unsigned APK.
+
+### Verifying a release
+
+```
+sha256sum -c SHA256SUMS.txt
+gh attestation verify koreader-companion-v<version>.apk --repo <owner>/android-koreader-companion \
+  --signer-workflow <owner>/android-koreader-companion/.github/workflows/android-ci.yml
+```
+
+GitHub artifact attestations are created for public repositories (and private repositories on
+GitHub Enterprise Cloud); the workflow marks the attestation step `continue-on-error`, warns in the
+release notes and job summary if it fails, and still publishes the APK and `SHA256SUMS.txt`.
+
 ## Distribution
 
 Package ID `io.github.woxakv.koreadercompanion`. F-Droid-friendly by construction: no

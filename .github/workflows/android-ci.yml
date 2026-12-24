@@ -1,0 +1,376 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+    # Path filters apply to branch pushes and pull requests only. GitHub does
+    # not evaluate them for tag pushes, so every v* tag still runs the full
+    # build + release pipeline.
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '*.png'
+      - '*.jpg'
+      - '*.jpeg'
+      - '*.gif'
+      - '*.webp'
+      - '*.svg'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '*.png'
+      - '*.jpg'
+      - '*.jpeg'
+      - '*.gif'
+      - '*.webp'
+      - '*.svg'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional existing tag to build and publish (e.g. v0.3.0); leave empty to run the build check on the selected ref'
+        required: false
+        type: string
+
+# Least privilege by default; the release job opts in to the extra scopes it needs.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    name: Run tests and build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+
+      # This project targets compileSdk 35 / targetSdk 35 specifically to stay on Java 17
+      # (Robolectric on compileSdk 36+ needs Java 21); see README "Toolchain notes".
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-provider: basic
+
+      - name: Run unit tests and build debug APK
+        run: ./gradlew test assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: koreader-companion-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Build signed APK and publish GitHub Release
+    if: ${{ (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'workflow_dispatch' && inputs.tag != '') }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name || '') }}
+    steps:
+      - name: Validate release tag
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is invalid; expected a tag like v1.2.3."
+            exit 1
+          fi
+          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+
+      - name: Verify tag matches versionName
+        run: |
+          set -euo pipefail
+          build_version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          if [[ "$build_version" != "$VERSION" ]]; then
+            echo "::error::Tag $RELEASE_TAG does not match app/build.gradle.kts versionName '$build_version'. Bump versionCode and versionName, commit, then tag the release."
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-provider: basic
+
+      - name: Prepare release signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required release signing secret(s): ${missing[*]}. A release tag is never published unsigned; configure all four repository secrets first (see README.md, Releasing)."
+            exit 1
+          fi
+
+          keystore_path="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          if [[ ! -s "$keystore_path" ]]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 did not decode to a non-empty file."
+            exit 1
+          fi
+          chmod 600 "$keystore_path"
+
+          props_path="$RUNNER_TEMP/release-signing.properties"
+          python3 - "$keystore_path" "$props_path" <<'PY'
+          import os
+          import sys
+
+          keystore_path, props_path = sys.argv[1], sys.argv[2]
+
+          def escape(value: str) -> str:
+              value = value.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+              if value.startswith(" "):
+                  value = "\\" + value
+              return value
+
+          values = {
+              "storeFile": keystore_path,
+              "storePassword": os.environ["RELEASE_KEYSTORE_PASSWORD"],
+              "keyAlias": os.environ["RELEASE_KEY_ALIAS"],
+              "keyPassword": os.environ["RELEASE_KEY_PASSWORD"],
+          }
+          with open(props_path, "w", encoding="utf-8") as f:
+              for key, value in values.items():
+                  f.write(f"{key}={escape(value)}\n")
+          PY
+
+          chmod 600 "$props_path"
+          keytool -list -keystore "$keystore_path" -storepass "$RELEASE_KEYSTORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" > /dev/null
+
+      - name: Build APK
+        id: build_apk
+        env:
+          SIGNING_PROPERTIES: ${{ runner.temp }}/release-signing.properties
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ./gradlew :app:assembleRelease "-PkoreaderReleaseSigningProperties=$SIGNING_PROPERTIES" --stacktrace
+          SOURCE_APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$SOURCE_APK"
+          APK_NAME="koreader-companion-${RELEASE_TAG}.apk"
+          cp "$SOURCE_APK" "dist/$APK_NAME"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Verify APK signature
+        env:
+          APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/.android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -mindepth 2 -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $SDK_ROOT/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "dist/$APK_NAME"
+
+      - name: Generate SHA-256 checksum
+        env:
+          APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum "$APK_NAME" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Generate build provenance attestation
+        id: attest
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: ${{ github.workspace }}/dist/${{ steps.build_apk.outputs.apk_name }}
+
+      - name: Collect attestation bundle
+        if: steps.attest.outcome == 'success'
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+          APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          test -n "$BUNDLE_PATH"
+          cp "$BUNDLE_PATH" "dist/${APK_NAME}.attestation.json"
+
+      - name: Report attestation status
+        if: steps.attest.outcome != 'success'
+        env:
+          ATTEST_OUTCOME: ${{ steps.attest.outcome }}
+        run: |
+          {
+            echo "### Build provenance attestation not created"
+            echo ""
+            echo "The attestation step finished with outcome \`${ATTEST_OUTCOME}\`. GitHub artifact attestations are available for public repositories on all current plans, and for private repositories only on GitHub Enterprise Cloud. See the attestation step log above for the exact error."
+            echo ""
+            echo "The release still contains the APK and its \`SHA256SUMS.txt\` checksum file."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare release notes
+        env:
+          APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
+          ATTEST_OUTCOME: ${{ steps.attest.outcome }}
+        run: |
+          set -euo pipefail
+
+          # Extract the user-facing "What's new" text for the release tag from
+          # CHANGELOG.md. Headings look like "## [0.3.0] - 2026-09-29"; a tag
+          # "v0.3.0" (or "v0.3") matches "## [0.3.0]" (or "## [0.3]").
+          # The version is only ever used as a literal string in awk (never
+          # as a regex).
+          release_tag="$RELEASE_TAG"
+          version="${release_tag#v}"
+          version_candidates=("$version")
+          case "$version" in
+            *.*.*)
+              case "$version" in
+                *.0) version_candidates+=("${version%.0}") ;;
+              esac
+              ;;
+            *.*)
+              version_candidates+=("${version}.0")
+              ;;
+          esac
+
+          extract_changelog_section() {
+            local wanted="$1"
+            [ -f CHANGELOG.md ] || return 0
+            awk -v version="${wanted}" '
+              index($0, "## [v" version "]") == 1 || index($0, "## [" version "]") == 1 { found = 1; next }
+              found && /^## \[/ { exit }
+              found && NF == 0 { if (started) pending = pending $0 "\n"; next }
+              found {
+                started = 1
+                if (pending != "") { printf "%s", pending; pending = "" }
+                print
+              }
+            ' CHANGELOG.md
+          }
+
+          whats_new=""
+          whats_new_source=""
+          for candidate in "${version_candidates[@]}"; do
+            whats_new="$(extract_changelog_section "$candidate")"
+            if [ -n "$whats_new" ]; then
+              whats_new_source="CHANGELOG.md (${candidate})"
+              break
+            fi
+          done
+
+          if [ -n "$whats_new" ]; then
+            echo "Including What's new from ${whats_new_source}."
+          else
+            echo "No CHANGELOG.md section found for ${release_tag}; publishing without a What's new section."
+          fi
+
+          {
+            if [ -n "$whats_new" ]; then
+              echo "## What's new"
+              echo ""
+              printf '%s\n' "$whats_new"
+              echo ""
+            fi
+            echo "## KOReader Companion ${RELEASE_TAG}"
+            echo ""
+            echo "- **APK:** \`${APK_NAME}\`"
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Signing:** release keystore (configured through repository secrets)"
+            echo "- **Workflow run:** ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            echo "### Verify the download"
+            echo ""
+            echo '```sh'
+            echo "sha256sum -c SHA256SUMS.txt"
+            echo '```'
+            echo ""
+            echo "### Verify build provenance"
+            echo ""
+            if [ "$ATTEST_OUTCOME" = "success" ]; then
+              echo "This APK has a signed build provenance attestation stored in GitHub's attestation service, and an offline copy is attached as \`${APK_NAME}.attestation.json\`:"
+            else
+              echo "> **Warning**: no GitHub artifact attestation was created for this release. Artifact attestations require a public repository (GitHub Free/Pro/Team) or GitHub Enterprise Cloud for private repositories. The SHA-256 checksum is still published; see the workflow run log for the attestation error."
+              echo ""
+              echo "Once attestations are available, verify the APK with:"
+            fi
+            echo ""
+            echo '```sh'
+            echo "gh attestation verify ${APK_NAME} --repo ${GITHUB_REPOSITORY} --signer-workflow ${GITHUB_REPOSITORY}/.github/workflows/android-ci.yml"
+            echo '```'
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
+          ATTEST_OUTCOME: ${{ steps.attest.outcome }}
+        run: |
+          set -euo pipefail
+          assets=("dist/$APK_NAME" "dist/SHA256SUMS.txt")
+          if [ "$ATTEST_OUTCOME" = "success" ]; then
+            assets+=("dist/${APK_NAME}.attestation.json")
+          fi
+          title="KOReader Companion ${RELEASE_TAG}"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file release-notes.md
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$title" \
+              --notes-file release-notes.md \
+              --verify-tag
+          fi
