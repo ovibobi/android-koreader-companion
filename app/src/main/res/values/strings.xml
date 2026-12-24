@@ -6,6 +6,8 @@
     <string name="widget_calendar_grid_graph_description">Your reading activity over the last 3 months</string>
     <string name="widget_currently_reading_label">KOReader - Current book</string>
     <string name="widget_currently_reading_description">The book you\'re currently reading in KOReader</string>
+    <string name="widget_compact_currently_reading_label">KOReader - Compact current book</string>
+    <string name="widget_compact_currently_reading_description">The book you\'re currently reading in KOReader, in one compact row</string>
     <string name="widget_mihon_currently_reading_label">Mihon - Current Manga</string>
     <string name="widget_mihon_currently_reading_description">The manga you\'re currently reading in Mihon</string>
     <string name="widget_combined_label">KOReader - Reading Overview</string>

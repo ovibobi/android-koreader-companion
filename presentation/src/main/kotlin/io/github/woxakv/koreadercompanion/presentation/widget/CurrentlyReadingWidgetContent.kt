@@ -58,7 +58,7 @@ private const val COVER_CORNER_RADIUS_DP = 8f
  * no launcher-side clipping support at all - it's just normal alpha
  * compositing, which every Image renderer honors.
  */
-private fun Bitmap.croppedWithRoundedCorners(
+internal fun Bitmap.croppedWithRoundedCorners(
     targetWidthPx: Int,
     targetHeightPx: Int,
     radiusPx: Float,

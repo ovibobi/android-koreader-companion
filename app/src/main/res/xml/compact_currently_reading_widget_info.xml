@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    1-row compact "Option C" widget.
+    Grid formula: 70n - 30 dp. Declaring 4x1 (250 x 40 dp) as the default
+    minimum, per the mockup recommendation: 4x1 is the smallest width where
+    all 7 book-card fields stay legible at the 40 dp formula floor (Variant B
+    tight in CompactCurrentlyReadingWidgetContent); at typical ~56-72 dp
+    grants Variant C (three-band, title-first) is used and resizes cleanly
+    across 4x1/5x1+. targetCellWidth/Height cover API 31+ launchers;
+    minWidth/minHeight are the fallback for older APIs. updatePeriodMillis=0
+    matches the other six widgets: refreshes come from the existing
+    WorkManager 15-minute periodic schedule + app-open immediate refresh
+    (WidgetUpdateScheduler / WidgetRefreshWorker / AppStartViewModel).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/preview_compact_currently_reading"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="500dp"
+    android:updatePeriodMillis="0"
+    android:resizeMode="horizontal"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_compact_currently_reading_description" />

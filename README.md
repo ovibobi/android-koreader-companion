@@ -30,9 +30,10 @@ What works today:
   at any time, not just when access is broken, plus a one-tap option to exempt the app from battery
   optimization so background widget refreshes actually run on schedule instead of being deferred by
   the OS.
-- **Six home-screen widgets** — Currently Reading, Mihon - Current Manga, Reading Stats, Reading
-  Activity, "KOReader - Reading Overview" (KOReader only), and "All - Reading Overview" (KOReader +
-  Mihon together) — all refreshed automatically in the background, with a tap-to-refresh option.
+- **Seven home-screen widgets** — Currently Reading, "KOReader - Compact current book" (1-row
+  compact layout of the same book fields), Mihon - Current Manga, Reading Stats, Reading Activity,
+  "KOReader - Reading Overview" (KOReader only), and "All - Reading Overview" (KOReader + Mihon
+  together) — all refreshed automatically in the background, with a tap-to-refresh option.
   Tapping a stats/heatmap area opens straight to the in-app Stats screen.
 - First-launch onboarding to grant storage access, with a re-grant prompt if access is ever lost.
 
@@ -155,9 +156,10 @@ presentation/navigation/          AppNavHost, BottomNav
 presentation/widget/               Widget content composables, heatmap renderer + bucketing
 
 app/                          KoreaderCompanionApplication, MainActivity, AppStartViewModel
-app/widget/                    6 GlanceWidget/WidgetReceiver pairs (Currently Reading,
-                                Mihon Currently Reading, Stats, Reading Activity, Combined,
-                                All Sources), WidgetRefreshWorker, WidgetUpdateScheduler
+app/widget/                    7 GlanceWidget/WidgetReceiver pairs (Currently Reading,
+                                Compact Currently Reading, Mihon Currently Reading, Stats,
+                                Reading Activity, Combined, All Sources), WidgetRefreshWorker,
+                                WidgetUpdateScheduler
 ```
 </details>
 
