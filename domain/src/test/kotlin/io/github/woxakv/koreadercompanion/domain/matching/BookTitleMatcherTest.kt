@@ -35,4 +35,24 @@ class BookTitleMatcherTest {
     fun `leading English article is ignored`() {
         assertTrue(BookTitleMatcher.matches("The Wind and Truth", "Wind and Truth"))
     }
+
+    @Test
+    fun `matchesAny accepts when any candidate matches`() {
+        assertTrue(BookTitleMatcher.matchesAny(listOf(null, "My Book", "Edited Title"), "My Book"))
+    }
+
+    @Test
+    fun `matchesAny fails closed for empty candidates`() {
+        assertFalse(BookTitleMatcher.matchesAny(emptyList(), "My Book"))
+    }
+
+    @Test
+    fun `matchesAny fails closed when every candidate differs`() {
+        assertFalse(BookTitleMatcher.matchesAny(listOf("Foo", "Bar"), "L'Attentat"))
+    }
+
+    @Test
+    fun `matchesAny ignores null and blank candidates`() {
+        assertFalse(BookTitleMatcher.matchesAny(listOf(null, "  "), "L'Attentat"))
+    }
 }

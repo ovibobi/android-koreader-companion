@@ -3,6 +3,7 @@ package io.github.woxakv.koreadercompanion.data.repository
 import android.database.sqlite.SQLiteException
 import androidx.documentfile.provider.DocumentFile
 import io.github.woxakv.koreadercompanion.core.result.Try
+import io.github.woxakv.koreadercompanion.data.local.cover.BookFormatDetector
 import io.github.woxakv.koreadercompanion.data.local.db.StatisticsDatabaseCopier
 import io.github.woxakv.koreadercompanion.data.local.db.StatisticsSqliteDataSource
 import io.github.woxakv.koreadercompanion.data.local.db.toReadingProgress
@@ -12,9 +13,11 @@ import io.github.woxakv.koreadercompanion.data.local.lua.HistoryDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.LuaParseException
 import io.github.woxakv.koreadercompanion.data.local.lua.LuaParseTimeoutException
 import io.github.woxakv.koreadercompanion.data.local.lua.ReaderSettingsDataSource
+import io.github.woxakv.koreadercompanion.data.local.pdf.PdfCoverDataSource
 import io.github.woxakv.koreadercompanion.data.local.saf.KoreaderFileResolver
 import io.github.woxakv.koreadercompanion.data.local.saf.StorageAccessLocalDataSource
 import io.github.woxakv.koreadercompanion.domain.error.KoreaderError
+import io.github.woxakv.koreadercompanion.domain.matching.BookTitleCandidates
 import io.github.woxakv.koreadercompanion.domain.matching.BookTitleMatcher
 import io.github.woxakv.koreadercompanion.domain.model.CurrentBook
 import io.github.woxakv.koreadercompanion.domain.reading.ReadingTimeEstimator
@@ -32,6 +35,7 @@ class CurrentBookRepositoryImpl @Inject constructor(
     private val statisticsDatabaseCopier: StatisticsDatabaseCopier,
     private val statisticsSqliteDataSource: StatisticsSqliteDataSource,
     private val epubCoverDataSource: EpubCoverDataSource,
+    private val pdfCoverDataSource: PdfCoverDataSource,
     private val bookProgressDataSource: BookProgressDataSource,
 ) : CurrentBookRepository {
 
@@ -116,20 +120,44 @@ class CurrentBookRepositoryImpl @Inject constructor(
         // independent of the title-match gate below, so "open in KOReader"
         // still works even when cover pairing was declined as a mismatch.
         val bookContentUriString = epubDocumentFile?.uri?.toString()
-        val epubTitle = epubDocumentFile?.let { epubCoverDataSource.extractTitle(it) }
+        val isPdfBook = epubDocumentFile != null && bookFilePath != null &&
+            isPdfDocument(epubDocumentFile, bookFilePath)
+        // PDFs have no OPF title to extract; skip the (doomed) EPUB zip read.
+        val epubTitle = if (isPdfBook) {
+            null
+        } else {
+            epubDocumentFile?.let { epubCoverDataSource.extractTitle(it) }
+        }
+        // Candidate titles for the open book: OPF title (EPUB), filename
+        // without its last extension (KOReader's display_title fallback), and
+        // the sidecar's custom/display title when cheaply readable. Any
+        // candidate may pair the book with its stats row; a genuinely
+        // different title still fails closed.
+        val sidecarDisplayTitle = if (bookAccessNote == null) {
+            bookFilePath?.let { resolveBookDisplayTitle(it) }
+        } else {
+            null
+        }
+        val titleCandidates = BookTitleCandidates.forOpenBook(
+            epubTitle = epubTitle,
+            bookFilePath = bookFilePath.orEmpty(),
+            sidecarDisplayTitle = sidecarDisplayTitle,
+        )
 
         val recentStats = statisticsSqliteDataSource.getRecentBookStats(dbFile, RECENT_BOOK_STATS_WINDOW)
         // Pair the open book with its own stats row instead of assuming the
         // newest row is it. On a tie of identically-titled rows the first in
         // last_open DESC order wins - accepted, since titles are the only
         // identity we can compare against.
-        val matchedStats = recentStats.firstOrNull { BookTitleMatcher.matches(epubTitle, it.title) }
+        val matchedStats = recentStats.firstOrNull { BookTitleMatcher.matchesAny(titleCandidates, it.title) }
         val bookStats = matchedStats
             ?: recentStats.firstOrNull()
             ?: return@withCachedDatabase Try.Failure(KoreaderError.NoBookFound)
         val maxPageRead = statisticsSqliteDataSource.getMaxPageRead(dbFile, bookStats.id) ?: 0
 
-        val coverBytes = epubDocumentFile?.let { coverBytesIfTitleMatches(it, epubTitle, bookStats.title) }
+        val coverBytes = epubDocumentFile?.let {
+            coverBytesIfTitleMatches(it, titleCandidates, bookStats.title, isPdfBook, bookFilePath)
+        }
 
         // The sidecar's percent_finished is KOReader's actual current reading
         // position; maxPageRead is only a "furthest page ever reached"
@@ -228,13 +256,40 @@ class CurrentBookRepositoryImpl @Inject constructor(
             bookProgressDataSource.readStatus(sidecarDocumentFile)
         }.getOrNull()
 
+    /**
+     * Reads KOReader's custom/display title from the sidecar. Treats any
+     * failure as absent so title matching simply falls back to the OPF title
+     * and filename, preserving existing behavior.
+     */
+    private suspend fun resolveBookDisplayTitle(bookFilePath: String): String? =
+        runCatching {
+            val booksRoot = resolveBooksRoot() ?: return@runCatching null
+            val sidecarDocumentFile = koreaderFileResolver.resolve(booksRoot, sidecarMetadataPath(bookFilePath))
+                ?: return@runCatching null
+            bookProgressDataSource.readDisplayTitle(sidecarDocumentFile)
+        }.getOrNull()
+
+    private suspend fun isPdfDocument(documentFile: DocumentFile, bookFilePath: String): Boolean {
+        if (BookFormatDetector.hasPdfExtension(bookFilePath)) return true
+        return pdfCoverDataSource.hasPdfMagic(documentFile)
+    }
+
     private suspend fun coverBytesIfTitleMatches(
-        epubDocumentFile: DocumentFile,
-        epubTitle: String?,
+        bookDocumentFile: DocumentFile,
+        titleCandidates: List<String>,
         statsTitle: String,
+        isPdfBook: Boolean,
+        bookFilePath: String?,
     ): ByteArray? {
-        if (!BookTitleMatcher.matches(epubTitle, statsTitle)) return null
-        return epubCoverDataSource.extractCoverBytes(epubDocumentFile)
+        if (!BookTitleMatcher.matchesAny(titleCandidates, statsTitle)) return null
+        return if (isPdfBook) {
+            pdfCoverDataSource.extractCoverBytes(
+                documentFile = bookDocumentFile,
+                bookFilePath = bookFilePath ?: bookDocumentFile.uri.toString(),
+            )
+        } else {
+            epubCoverDataSource.extractCoverBytes(bookDocumentFile)
+        }
     }
 
     private suspend fun resolveCurrentBookFilePath(koreaderRoot: DocumentFile): String? {

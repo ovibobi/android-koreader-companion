@@ -10,6 +10,7 @@ import io.github.woxakv.koreadercompanion.data.local.epub.EpubCoverDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.BookProgressDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.HistoryDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.ReaderSettingsDataSource
+import io.github.woxakv.koreadercompanion.data.local.pdf.PdfCoverDataSource
 import io.github.woxakv.koreadercompanion.data.local.saf.KoreaderFileResolver
 import io.github.woxakv.koreadercompanion.data.local.saf.StorageAccessLocalDataSource
 import io.github.woxakv.koreadercompanion.domain.error.KoreaderError
@@ -43,6 +44,7 @@ class CurrentBookRepositoryImplTest {
     private val statisticsDatabaseCopier = mockk<StatisticsDatabaseCopier>()
     private val statisticsSqliteDataSource = mockk<StatisticsSqliteDataSource>()
     private val epubCoverDataSource = mockk<EpubCoverDataSource>()
+    private val pdfCoverDataSource = mockk<PdfCoverDataSource>()
     private val bookProgressDataSource = mockk<BookProgressDataSource>()
 
     private val repository = CurrentBookRepositoryImpl(
@@ -53,6 +55,7 @@ class CurrentBookRepositoryImplTest {
         statisticsDatabaseCopier,
         statisticsSqliteDataSource,
         epubCoverDataSource,
+        pdfCoverDataSource,
         bookProgressDataSource,
     )
 
@@ -105,6 +108,8 @@ class CurrentBookRepositoryImplTest {
         // The epub's own title now drives which stats row is picked, so every
         // test needs it stubbed; tests that care override it below.
         coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns "L'Attentat"
+        coEvery { pdfCoverDataSource.hasPdfMagic(epubDocumentFile) } returns false
+        coEvery { bookProgressDataSource.readDisplayTitle(any()) } returns null
         every { epubDocumentFile.uri } returns epubUri
         every { epubUri.toString() } returns "content://com.android.externalstorage.documents/tree/primary%3ABooks/document/primary%3ABooks%2FFoo.epub"
     }
@@ -386,5 +391,102 @@ class CurrentBookRepositoryImplTest {
         val book = (result as Try.Success).value
         assertEquals(364, book.progress.totalPages)
         assertEquals(176, book.progress.currentPage)
+    }
+
+    @Test
+    fun `PDF current book matches stats by filename fallback and renders page one cover`() = runBlocking {
+        val pdfPath = "/storage/emulated/0/Books/L'Attentat.pdf"
+        coEvery { readerSettingsDataSource.readLastFile(settingsDocumentFile) } returns pdfPath
+        every { koreaderFileResolver.resolve(booksRoot, pdfPath) } returns epubDocumentFile
+        coEvery { pdfCoverDataSource.extractCoverBytes(epubDocumentFile, pdfPath) } returns byteArrayOf(9, 8, 7)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertEquals("L'Attentat", book.title)
+        assertArrayEquals(byteArrayOf(9, 8, 7), book.coverImageBytes)
+        assertEquals(epubUri.toString(), book.bookContentUriString)
+        // PDFs have no EPUB OPF title to extract.
+        coVerify(exactly = 0) { epubCoverDataSource.extractTitle(any()) }
+        coVerify(exactly = 0) { epubCoverDataSource.extractCoverBytes(any()) }
+    }
+
+    @Test
+    fun `PDF detected by magic header without pdf extension is rendered as PDF`() = runBlocking {
+        val renamedPath = "/storage/emulated/0/Books/L'Attentat.bin"
+        coEvery { readerSettingsDataSource.readLastFile(settingsDocumentFile) } returns renamedPath
+        every { koreaderFileResolver.resolve(booksRoot, renamedPath) } returns epubDocumentFile
+        coEvery { pdfCoverDataSource.hasPdfMagic(epubDocumentFile) } returns true
+        coEvery { pdfCoverDataSource.extractCoverBytes(epubDocumentFile, renamedPath) } returns byteArrayOf(4, 5, 6)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertArrayEquals(byteArrayOf(4, 5, 6), book.coverImageBytes)
+        coVerify(exactly = 0) { epubCoverDataSource.extractCoverBytes(any()) }
+    }
+
+    @Test
+    fun `PDF with mismatched title still fails closed and renders no cover`() = runBlocking {
+        val pdfPath = "/storage/emulated/0/Books/A Completely Different Book.pdf"
+        coEvery { readerSettingsDataSource.readLastFile(settingsDocumentFile) } returns pdfPath
+        every { koreaderFileResolver.resolve(booksRoot, pdfPath) } returns epubDocumentFile
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertNull(book.coverImageBytes)
+        assertEquals(epubUri.toString(), book.bookContentUriString)
+        coVerify(exactly = 0) { pdfCoverDataSource.extractCoverBytes(any(), any()) }
+    }
+
+    @Test
+    fun `PDF with custom sidecar display title matches stats title and renders cover`() = runBlocking {
+        val pdfPath = "/storage/emulated/0/Books/Orig Name.pdf"
+        coEvery { readerSettingsDataSource.readLastFile(settingsDocumentFile) } returns pdfPath
+        every { koreaderFileResolver.resolve(booksRoot, pdfPath) } returns epubDocumentFile
+        every { koreaderFileResolver.resolve(booksRoot, "/storage/emulated/0/Books/Orig Name.sdr/metadata.pdf.lua") } returns sidecarDocumentFile
+        coEvery { bookProgressDataSource.readDisplayTitle(sidecarDocumentFile) } returns "L'Attentat"
+        coEvery { pdfCoverDataSource.extractCoverBytes(epubDocumentFile, pdfPath) } returns byteArrayOf(7, 7, 7)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertArrayEquals(byteArrayOf(7, 7, 7), book.coverImageBytes)
+    }
+
+    @Test
+    fun `EPUB missing OPF title with non-matching filename still fails closed`() = runBlocking {
+        coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns null
+        coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 1, 1)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertEquals("L'Attentat", book.title)
+        // Filename "Foo" doesn't match "L'Attentat", so this is still fail-closed.
+        assertNull(book.coverImageBytes)
+        coVerify(exactly = 0) { epubCoverDataSource.extractCoverBytes(any()) }
+    }
+
+    @Test
+    fun `EPUB with missing OPF title matches stats title equal to filename and gets its cover`() = runBlocking {
+        val filenameStats = bookStats.copy(title = "Foo")
+        coEvery { statisticsSqliteDataSource.getRecentBookStats(dbFile, any()) } returns listOf(filenameStats)
+        coEvery { statisticsSqliteDataSource.getMaxPageRead(dbFile, 2L) } returns 176
+        coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns null
+        coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(2, 2, 2)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertEquals("Foo", book.title)
+        assertArrayEquals(byteArrayOf(2, 2, 2), book.coverImageBytes)
     }
 }
