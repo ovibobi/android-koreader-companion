@@ -3,6 +3,33 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-25
+
+### Added
+- Live widget refresh while you read: widget refresh now reacts to screen-on,
+  unlock, and Home-return broadcasts, and keeps refreshing every 8 seconds via
+  a short non-wakeup `AlarmManager` chain while a widget is bound, the screen
+  is on, and the app is backgrounded. The chain survives app process freezing
+  or killing; coalesced event refreshes (2 s window), app lifecycle/app-open
+  refreshes, and the 15-minute WorkManager job remain as fallbacks.
+- Compact Current Book widget titles now wrap with end ellipsis on up to three
+  lines when vertical space permits (line count derived from the granted
+  height, title/detail font sizes, and whether author/time are present), so
+  long titles stay readable while author and time-left remain visible
+  underneath. The 40 dp floor caps at two lines and 1x1 keeps hiding title
+  text.
+
+### Fixed
+- Compact widget page, percentage, and total pages now match KOReader's
+  currently displayed values: the sidecar's `percent_finished`, `last_page`,
+  and `doc_pages` are read for paged/fixed-layout documents (PDF, CBZ, ...) and
+  the percentage is rounded like KOReader's Book status/footer instead of
+  truncated. `percent_finished` is preferred over `last_page` so continuous
+  scroll mode's partial-next-page case matches the status bar, with
+  `last_page` as fallback and the statistics-DB watermark as a final fallback.
+- Compact widget taps now route through the existing widget-tap preference
+  trampoline, so the Setting -> Widget tap choice applies consistently.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
