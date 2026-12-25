@@ -3,6 +3,7 @@ package io.github.woxakv.koreadercompanion.presentation.currentlyreading
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.woxakv.koreadercompanion.domain.model.CurrentBook
+import kotlin.math.roundToInt
 
 fun CurrentBook.toUi(unitLabel: String = "Page"): CurrentBookUi = CurrentBookUi(
     title = title,
@@ -21,7 +22,12 @@ fun CurrentBook.toUi(unitLabel: String = "Page"): CurrentBookUi = CurrentBookUi(
     launchIntentPackage = launchIntentPackage,
 )
 
-internal fun formatPercentLabel(percentRead: Float): String = "${(percentRead * 100).toInt()}% Read"
+/**
+ * Formats the reading percentage the same way KOReader's Book status does
+ * (`string.format("%1.f", ratio * 100)`): rounded to the nearest integer,
+ * not truncated (`168 / 391 = 42.97%` -> `43%`, not `42%`).
+ */
+internal fun formatPercentLabel(percentRead: Float): String = "${(percentRead * 100).roundToInt()}% Read"
 
 internal fun formatRemainingLabel(seconds: Long): String {
     val totalMinutes = seconds / 60

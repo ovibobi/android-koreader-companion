@@ -465,7 +465,11 @@ internal fun compactV9Layout(
     )
 }
 
-/** "39% Read" -> "39%" (same value, compact wording for the v9 pill). */
+/**
+ * "39% Read" -> "39%" (same rounded value, compact wording for the v9 pill).
+ * Rounding itself happens in `CurrentBookUiMapper.formatPercentLabel`, so
+ * the pill and the long-form card always agree.
+ */
 internal fun compactPercentLabel(percentLabel: String): String =
     percentLabel.removeSuffix(" Read")
 

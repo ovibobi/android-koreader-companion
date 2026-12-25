@@ -78,6 +78,14 @@ class WidgetRefreshWorkerTest {
         getMihonCurrentBook: GetMihonCurrentBookUseCase = fakeMihonCurrentBookUseCase,
     ): WidgetRefreshWorker {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val refresher = WidgetRefresher(
+            context,
+            getCurrentBook,
+            getReadingStatsSummary,
+            getMergedDailyReadingStats,
+            getStatsSourceFilter,
+            getMihonCurrentBook,
+        )
         val factory = object : WorkerFactory() {
             override fun createWorker(
                 appContext: Context,
@@ -86,11 +94,7 @@ class WidgetRefreshWorkerTest {
             ) = WidgetRefreshWorker(
                 appContext,
                 workerParameters,
-                getCurrentBook,
-                getReadingStatsSummary,
-                getMergedDailyReadingStats,
-                getStatsSourceFilter,
-                getMihonCurrentBook,
+                refresher,
             )
         }
         return TestListenableWorkerBuilder<WidgetRefreshWorker>(context)
