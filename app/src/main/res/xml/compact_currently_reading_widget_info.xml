@@ -7,9 +7,13 @@
     the fallback for older APIs). resizeMode horizontal|vertical allows 1x1,
     2x1 and wider/taller grants; the content picks v9 size classes from
     LocalSize. maxResizeWidth 570dp, maxResizeHeight 300dp. updatePeriodMillis
-    0 matches the other widgets: refreshes come from the existing WorkManager
-    15-minute schedule + app-open immediate refresh (WidgetUpdateScheduler /
-    WidgetRefreshWorker / AppStartViewModel). Re-add the widget after install
+    0 matches the other widgets: refreshes come from the WorkManager 15-minute
+    fallback/app-open immediate refresh (WidgetUpdateScheduler /
+    WidgetRefreshWorker / AppStartViewModel) plus lightweight in-process
+    triggers (screen-on/unlock/home-return broadcasts while the process is
+    alive plus a short screen-interactive non-wakeup alarm chain that also
+    survives process death, both gated on widget existence -
+    WidgetLiveRefresh / WidgetRefreshAlarms). Re-add the widget after install
     when upgrading from the previous minWidth 250dp / horizontal-only XML.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"

@@ -1,5 +1,7 @@
 package io.github.woxakv.koreadercompanion.presentation.widget
 
+import io.github.woxakv.koreadercompanion.presentation.currentlyreading.formatPercentLabel
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -121,7 +123,7 @@ class CompactCurrentlyReadingLayoutTest {
             heightDp = 72f,
             currentPage = 156,
             totalPages = 391,
-            percentText = "${(progress * 100).toInt()}%",
+            percentText = "${(progress * 100).roundToInt()}%",
             percentTextWidthDp = 19.19f,
             progressFraction = progress,
             hasCover = true,
@@ -414,6 +416,8 @@ class CompactCurrentlyReadingLayoutTest {
         assertEquals("3%", compactPercentLabel("3% Read"))
         assertEquals("100%", compactPercentLabel("100% Read"))
         assertEquals("39%", compactPercentLabel("39%"))
+        // Same rounded percent as KOReader's Book status: 168/391 -> 43%.
+        assertEquals("43%", compactPercentLabel(formatPercentLabel(168f / 391f)))
         assertEquals("7h 33m left", compactTimeRemainingLabel("7h 33m remaining"))
         assertEquals("45m left", compactTimeRemainingLabel("45m remaining"))
         assertEquals("7h 33m left", compactTimeRemainingLabel("7h 33m left"))

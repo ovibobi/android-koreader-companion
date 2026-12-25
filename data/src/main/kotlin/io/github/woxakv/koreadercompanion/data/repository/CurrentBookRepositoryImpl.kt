@@ -13,6 +13,7 @@ import io.github.woxakv.koreadercompanion.data.local.lua.HistoryDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.LuaParseException
 import io.github.woxakv.koreadercompanion.data.local.lua.LuaParseTimeoutException
 import io.github.woxakv.koreadercompanion.data.local.lua.ReaderSettingsDataSource
+import io.github.woxakv.koreadercompanion.data.local.lua.SidecarProgress
 import io.github.woxakv.koreadercompanion.data.local.pdf.PdfCoverDataSource
 import io.github.woxakv.koreadercompanion.data.local.saf.KoreaderFileResolver
 import io.github.woxakv.koreadercompanion.data.local.saf.StorageAccessLocalDataSource
@@ -159,25 +160,30 @@ class CurrentBookRepositoryImpl @Inject constructor(
             coverBytesIfTitleMatches(it, titleCandidates, bookStats.title, isPdfBook, bookFilePath)
         }
 
-        // The sidecar's percent_finished is KOReader's actual current reading
-        // position; maxPageRead is only a "furthest page ever reached"
-        // watermark. Prefer the sidecar value and fall back to the watermark
-        // whenever the sidecar isn't available for any reason - this is a
-        // graceful enhancement, not a hard requirement for showing progress.
-        // Only safe in the matched branch: the percentage belongs to
-        // bookFilePath's book, so scaling it by bookStats.pages needs the two
-        // to be the same book. Without a match, the watermark is all we trust.
-        val currentPage = (
-            if (matchedStats != null && bookAccessNote == null) {
-                bookFilePath?.let { resolvePercentFinishedCurrentPage(it, bookStats.pages) }
-            } else {
-                null
+        // The sidecar's last_page/percent_finished and doc_pages are KOReader's
+        // actual saved reading position and document page count; maxPageRead is
+        // only a "furthest page ever reached" watermark from the statistics DB.
+        // Prefer the sidecar and fall back to the watermark whenever the sidecar
+        // isn't available for any reason - this is a graceful enhancement, not a
+        // hard requirement for showing progress. Only safe in the matched
+        // branch: the position belongs to bookFilePath's book, so pairing it
+        // with bookStats.pages needs the two to be the same book. Without a
+        // match, the watermark is all we trust.
+        val sidecarPagePosition = if (matchedStats != null && bookAccessNote == null) {
+            bookFilePath?.let { path ->
+                resolveSidecarProgress(path)?.let { sidecarProgress ->
+                    resolveSidecarPagePosition(sidecarProgress, bookStats.pages)
+                }
             }
-            ) ?: maxPageRead
+        } else {
+            null
+        }
+        val currentPage = sidecarPagePosition?.currentPage ?: maxPageRead
+        val totalPages = sidecarPagePosition?.totalPages ?: bookStats.pages
 
-        val progress = bookStats.toReadingProgress(currentPage)
+        val progress = bookStats.toReadingProgress(currentPage, totalPages)
         val estimatedSecondsRemaining = ReadingTimeEstimator.estimateSecondsRemaining(
-            totalPages = bookStats.pages,
+            totalPages = totalPages,
             currentPage = currentPage,
             totalReadTimeSeconds = bookStats.totalReadTime,
             totalReadPages = bookStats.totalReadPages,
@@ -225,20 +231,19 @@ class CurrentBookRepositoryImpl @Inject constructor(
 
     /**
      * KOReader's per-book sidecar (`<bookDir>/<bookName>.sdr/metadata.<ext>.lua`)
-     * carries `percent_finished`, the actual current reading position - unlike
-     * the statistics DB's `maxPageRead`, which is only a furthest-page-ever-
-     * reached watermark. Never throws: any failure (no Books grant, sidecar
-     * missing, unreadable, malformed, or missing the key) yields null so the
-     * caller falls back to the watermark unchanged.
+     * carries `last_page` (paged documents), `percent_finished` (all
+     * documents) and `doc_pages` (document page count) - unlike the statistics
+     * DB's `maxPageRead`, which is only a furthest-page-ever-reached watermark.
+     * Never throws: any failure (no Books grant, sidecar missing, unreadable,
+     * malformed, or missing keys) yields null so the caller falls back to the
+     * watermark unchanged.
      */
-    private suspend fun resolvePercentFinishedCurrentPage(bookFilePath: String, totalPages: Int): Int? =
+    private suspend fun resolveSidecarProgress(bookFilePath: String): SidecarProgress? =
         runCatching {
             val booksRoot = resolveBooksRoot() ?: return@runCatching null
             val sidecarDocumentFile = koreaderFileResolver.resolve(booksRoot, sidecarMetadataPath(bookFilePath))
                 ?: return@runCatching null
-            val percentFinished = bookProgressDataSource.readPercentFinished(sidecarDocumentFile)
-                ?: return@runCatching null
-            (percentFinished * totalPages).roundToInt().coerceIn(0, totalPages)
+            bookProgressDataSource.readProgress(sidecarDocumentFile)
         }.getOrNull()
 
     /**
@@ -338,4 +343,50 @@ private fun sidecarMetadataPath(bookFilePath: String): String {
     val ext = fileName.substringAfterLast('.', "")
     val nameWithoutExt = fileName.substringBeforeLast('.')
     return "$dir$nameWithoutExt.sdr/metadata.$ext.lua"
+}
+
+internal data class SidecarPagePosition(
+    val currentPage: Int,
+    val totalPages: Int,
+)
+
+/**
+ * Resolves a KOReader sidecar snapshot into displayable page numbers.
+ *
+ * - Total pages prefer the sidecar's `doc_pages` when present and plausible
+ *   (positive), else the statistics DB's `book.pages`.
+ * - Current page prefers `round(percent_finished * totalPages)`. KOReader's
+ *   status bar/footer page number is `ReaderFooter.pageno` (driven by
+ *   ReaderPaging.current_page) and `percent_finished` is saved from
+ *   `footer.percent_finished = footer.pageno / footer.pages`. In continuous
+ *   scroll mode `current_page`/footer `pageno` is the *last/bottom-most* page
+ *   touched by the viewport (e.g. 161 when a sliver of the next page is
+ *   visible), while `ReaderPaging:onSaveSettings` saves `last_page =
+ *   getTopPage()` (the *top-most* page, 160). Preferring `last_page` therefore
+ *   lagged KOReader's status bar by one page in that case; `percent_finished`
+ *   round-trips to footer `pageno` and matches it in both page and scroll
+ *   modes.
+ * - `last_page` (1-based page saved by ReaderPaging for paged/fixed-layout
+ *   documents like PDF) is only a fallback when `percent_finished` is absent,
+ *   coerced into 1..totalPages so a corrupted/stale out-of-range value can
+ *   never produce an impossible page. Rolling documents (EPUB) only save
+ *   `percent_finished`, which lands on the same formula as before.
+ * - Returns null when the sidecar carries no usable position, so the caller
+ *   can fall back to the statistics watermark + `book.pages` unchanged.
+ */
+internal fun resolveSidecarPagePosition(
+    sidecarProgress: SidecarProgress?,
+    statsPages: Int,
+): SidecarPagePosition? {
+    if (sidecarProgress == null) return null
+    val totalPages = sidecarProgress.docPages?.takeIf { it > 0 } ?: statsPages
+    if (totalPages <= 0) return null
+    val currentPage = when {
+        sidecarProgress.percentFinished != null ->
+            (sidecarProgress.percentFinished * totalPages).roundToInt().coerceIn(0, totalPages)
+        sidecarProgress.lastPage != null ->
+            sidecarProgress.lastPage.coerceIn(1, totalPages)
+        else -> return null
+    }
+    return SidecarPagePosition(currentPage = currentPage, totalPages = totalPages)
 }

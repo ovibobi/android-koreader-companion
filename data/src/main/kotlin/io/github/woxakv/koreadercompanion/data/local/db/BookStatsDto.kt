@@ -12,9 +12,12 @@ data class BookStatsDto(
     val totalReadPages: Int,
 )
 
-fun BookStatsDto.toReadingProgress(maxPageRead: Int): ReadingProgress = ReadingProgress(
-    currentPage = maxPageRead,
-    totalPages = pages,
+fun BookStatsDto.toReadingProgress(
+    currentPage: Int,
+    totalPages: Int = pages,
+): ReadingProgress = ReadingProgress(
+    currentPage = currentPage,
+    totalPages = totalPages,
     totalReadTimeSeconds = totalReadTime,
     totalReadPages = totalReadPages,
 )

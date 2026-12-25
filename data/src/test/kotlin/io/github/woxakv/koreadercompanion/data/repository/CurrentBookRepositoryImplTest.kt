@@ -10,6 +10,7 @@ import io.github.woxakv.koreadercompanion.data.local.epub.EpubCoverDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.BookProgressDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.HistoryDataSource
 import io.github.woxakv.koreadercompanion.data.local.lua.ReaderSettingsDataSource
+import io.github.woxakv.koreadercompanion.data.local.lua.SidecarProgress
 import io.github.woxakv.koreadercompanion.data.local.pdf.PdfCoverDataSource
 import io.github.woxakv.koreadercompanion.data.local.saf.KoreaderFileResolver
 import io.github.woxakv.koreadercompanion.data.local.saf.StorageAccessLocalDataSource
@@ -136,7 +137,8 @@ class CurrentBookRepositoryImplTest {
         coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns "L'Attentat"
         coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
         every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
-        coEvery { bookProgressDataSource.readPercentFinished(sidecarDocumentFile) } returns 0.5
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = 0.5, lastPage = null, docPages = null)
 
         val result = repository.getCurrentBook()
 
@@ -152,13 +154,101 @@ class CurrentBookRepositoryImplTest {
         coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns "L'Attentat"
         coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
         every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
-        coEvery { bookProgressDataSource.readPercentFinished(sidecarDocumentFile) } returns null
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = null, lastPage = null, docPages = null)
 
         val result = repository.getCurrentBook()
 
         assertTrue(result is Try.Success)
         val book = (result as Try.Success).value
         assertEquals(176, book.progress.currentPage)
+    }
+
+    @Test
+    fun `paged PDF sidecar percent_finished matches KOReader status bar when next page is partly visible`() = runBlocking {
+        val pdfPath = "/storage/emulated/0/Books/L'Attentat.pdf"
+        val pdfSidecarPath = "/storage/emulated/0/Books/L'Attentat.sdr/metadata.pdf.lua"
+        coEvery { readerSettingsDataSource.readLastFile(settingsDocumentFile) } returns pdfPath
+        every { koreaderFileResolver.resolve(booksRoot, pdfPath) } returns epubDocumentFile
+        every { koreaderFileResolver.resolve(booksRoot, pdfSidecarPath) } returns sidecarDocumentFile
+        coEvery { pdfCoverDataSource.extractCoverBytes(epubDocumentFile, pdfPath) } returns null
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = 161.0 / 391.0, lastPage = 160, docPages = 391)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        // KOReader footer/status bar is at 161 (bottom-most page of the
+        // continuous-scroll viewport) while last_page saved getTopPage()=160;
+        // percent_finished = 161/391 resolves to 161, and doc_pages (391)
+        // beats the statistics book.pages (364).
+        assertEquals(161, book.progress.currentPage)
+        assertEquals(391, book.progress.totalPages)
+    }
+
+    @Test
+    fun `EPUB sidecar without last_page uses percent_finished scaled by sidecar doc_pages`() = runBlocking {
+        every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
+        coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = 0.43, lastPage = null, docPages = 391)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertEquals(168, book.progress.currentPage) // round(0.43 * 391) = 168
+        assertEquals(391, book.progress.totalPages)
+    }
+
+    @Test
+    fun `implausible sidecar doc_pages falls back to statistics book pages`() = runBlocking {
+        every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
+        coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = 168.0 / 364.0, lastPage = 168, docPages = 0)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertEquals(168, book.progress.currentPage)
+        assertEquals(364, book.progress.totalPages)
+    }
+
+    @Test
+    fun `out-of-range sidecar last_page is coerced into 1 to totalPages`() = runBlocking {
+        every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
+        coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = null, lastPage = 9999, docPages = 391)
+
+        val high = (repository.getCurrentBook() as Try.Success).value
+        assertEquals(391, high.progress.currentPage)
+        assertEquals(391, high.progress.totalPages)
+
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = null, lastPage = 0, docPages = 391)
+
+        val low = (repository.getCurrentBook() as Try.Success).value
+        assertEquals(1, low.progress.currentPage)
+        assertEquals(391, low.progress.totalPages)
+    }
+
+    @Test
+    fun `sidecar with no usable position falls back to maxPageRead and statistics pages`() = runBlocking {
+        every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
+        coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = null, lastPage = null, docPages = 391)
+
+        val result = repository.getCurrentBook()
+
+        assertTrue(result is Try.Success)
+        val book = (result as Try.Success).value
+        assertEquals(176, book.progress.currentPage)
+        assertEquals(364, book.progress.totalPages)
     }
 
     @Test
@@ -172,7 +262,7 @@ class CurrentBookRepositoryImplTest {
         assertTrue(result is Try.Success)
         val book = (result as Try.Success).value
         assertEquals(176, book.progress.currentPage)
-        coVerify(exactly = 0) { bookProgressDataSource.readPercentFinished(any()) }
+        coVerify(exactly = 0) { bookProgressDataSource.readProgress(any()) }
     }
 
     @Test
@@ -184,14 +274,15 @@ class CurrentBookRepositoryImplTest {
         assertTrue(result is Try.Success)
         val book = (result as Try.Success).value
         assertEquals(176, book.progress.currentPage)
-        coVerify(exactly = 0) { bookProgressDataSource.readPercentFinished(any()) }
+        coVerify(exactly = 0) { bookProgressDataSource.readProgress(any()) }
     }
 
     @Test
     fun `title mismatch yields stats without a cover but keeps the open-in-KOReader URI`() = runBlocking {
         coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns "A Completely Different Book"
         every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
-        coEvery { bookProgressDataSource.readPercentFinished(sidecarDocumentFile) } returns 0.5
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = 0.5, lastPage = null, docPages = null)
 
         val result = repository.getCurrentBook()
 
@@ -273,7 +364,8 @@ class CurrentBookRepositoryImplTest {
         coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns "L'Attentat"
         coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
         every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
-        coEvery { bookProgressDataSource.readPercentFinished(sidecarDocumentFile) } returns 0.5
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = 0.5, lastPage = null, docPages = null)
 
         val result = repository.getCurrentBook()
 
@@ -302,7 +394,8 @@ class CurrentBookRepositoryImplTest {
         coEvery { statisticsSqliteDataSource.getMaxPageRead(dbFile, 9L) } returns 42
         coEvery { epubCoverDataSource.extractTitle(epubDocumentFile) } returns "A Completely Different Book"
         every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
-        coEvery { bookProgressDataSource.readPercentFinished(sidecarDocumentFile) } returns 0.5
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = 0.5, lastPage = null, docPages = null)
 
         val result = repository.getCurrentBook()
 
@@ -342,7 +435,8 @@ class CurrentBookRepositoryImplTest {
         coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
         every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
         coEvery { bookProgressDataSource.readStatus(sidecarDocumentFile) } returns null
-        coEvery { bookProgressDataSource.readPercentFinished(sidecarDocumentFile) } returns null
+        coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
+            SidecarProgress(percentFinished = null, lastPage = null, docPages = null)
 
         val result = repository.getCurrentBook()
 

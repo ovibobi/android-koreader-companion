@@ -68,4 +68,34 @@ class CurrentBookUiMapperTest {
         assertEquals(364, ui.totalPages)
         assertEquals("This book is stored inside KOReader's own private app folder.", ui.accessNote)
     }
+
+    @Test
+    fun `percent label rounds like KOReader instead of truncating`() {
+        // KOReader Book status uses string.format("%1.f", page/total*100):
+        // 168 / 391 = 42.9667% -> "43%", not the old truncated "42%".
+        val book = CurrentBook(
+            title = "The Time Paradox",
+            author = null,
+            progress = ReadingProgress(currentPage = 168, totalPages = 391, totalReadTimeSeconds = 0, totalReadPages = 0),
+            estimatedSecondsRemaining = null,
+            coverImageBytes = null,
+            bookContentUriString = null,
+        )
+
+        val ui = book.toUi()
+
+        assertEquals("168", ui.currentPage.toString())
+        assertEquals("391", ui.totalPages.toString())
+        assertEquals("43% Read", ui.percentLabel)
+        assertEquals(168f / 391f, ui.progressFraction, 0.0001f)
+    }
+
+    @Test
+    fun `formatPercentLabel rounds half up and handles boundaries`() {
+        assertEquals("43% Read", formatPercentLabel(168f / 391f))
+        assertEquals("37% Read", formatPercentLabel(144f / 391f))
+        assertEquals("0% Read", formatPercentLabel(0f))
+        assertEquals("100% Read", formatPercentLabel(1f))
+        assertEquals("50% Read", formatPercentLabel(0.5f))
+    }
 }

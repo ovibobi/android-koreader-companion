@@ -145,6 +145,16 @@
                 android:resource="@xml/all_sources_widget_info" />
         </receiver>
 
+        <!--
+            Receives the single-shot non-wakeup alarms scheduled by
+            WidgetRefreshAlarms while a widget is bound and the app is in the
+            background. Not exported: alarms target this explicit in-app
+            receiver only.
+        -->
+        <receiver
+            android:name=".app.widget.WidgetLiveRefreshAlarmReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

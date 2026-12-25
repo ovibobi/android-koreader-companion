@@ -34,7 +34,10 @@ What works today:
   compact layout of the same book fields with a right-edge progress bar), Mihon - Current Manga,
   Reading Stats, Reading Activity,
   "KOReader - Reading Overview" (KOReader only), and "All - Reading Overview" (KOReader + Mihon
-  together) — all refreshed automatically in the background, with a tap-to-refresh option.
+  together) — all refreshed automatically in the background (15-minute WorkManager job plus
+  immediate app-open, screen-on/unlock/home-return refreshes, and a short screen-interactive
+  non-wakeup alarm chain that keeps refreshing while a widget is placed and the screen is on),
+  with a tap-to-refresh option.
   Tapping a stats/heatmap area opens straight to the in-app Stats screen.
 - First-launch onboarding to grant storage access, with a re-grant prompt if access is ever lost.
 
@@ -160,7 +163,7 @@ app/                          KoreaderCompanionApplication, MainActivity, AppSta
 app/widget/                    7 GlanceWidget/WidgetReceiver pairs (Currently Reading,
                                 Compact Currently Reading, Mihon Currently Reading, Stats,
                                 Reading Activity, Combined, All Sources), WidgetRefreshWorker,
-                                WidgetUpdateScheduler
+                                WidgetRefresher, WidgetUpdateScheduler, WidgetLiveRefresh
 ```
 </details>
 
