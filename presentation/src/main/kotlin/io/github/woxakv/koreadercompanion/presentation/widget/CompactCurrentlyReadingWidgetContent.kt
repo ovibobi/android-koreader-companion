@@ -59,6 +59,9 @@ private fun barTextColor(isWhite: Boolean) =
  * Layout/geometry comes from [compactV9Layout] using the real granted
  * [LocalSize] (the widget uses SizeMode.Exact): 1x1 fallback, 2x1, 3x1, 4x1
  * and 5x1+ typical size classes, plus a 40 dp floor below 56 dp height.
+ * The title wraps up to the height-derived max line count (up to 3 lines on
+ * comfortable-height boxes, fewer on short ones) with end ellipsis, so long
+ * titles use the available vertical space while author/time stay visible.
  * Missing cover expands the middle text left; null author/time (e.g. Mihon)
  * are omitted; 4+ digit current pages shrink to fit the bar text box.
  */
@@ -103,6 +106,9 @@ fun CompactCurrentlyReadingWidgetContent(
 
     val sizeSpec = remember(widthDp, heightDp) { compactV9SizeSpec(widthDp, heightDp) }
     val percentText = remember(book.percentLabel) { compactPercentLabel(book.percentLabel) }
+    val timeLabel = remember(book.timeRemainingLabel) {
+        book.timeRemainingLabel?.let { compactTimeRemainingLabel(it) }
+    }
     val percentTextWidthDp = remember(percentText, sizeSpec.percentFontSp, scaledDensity, density) {
         measureBoldTextWidthDp(percentText, sizeSpec.percentFontSp, scaledDensity, density)
     }
@@ -115,6 +121,8 @@ fun CompactCurrentlyReadingWidgetContent(
         percentTextWidthDp,
         book.progressFraction,
         book.coverBitmap != null,
+        book.author != null,
+        timeLabel != null,
     ) {
         compactV9Layout(
             widthDp = widthDp,
@@ -125,6 +133,8 @@ fun CompactCurrentlyReadingWidgetContent(
             percentTextWidthDp = percentTextWidthDp,
             progressFraction = book.progressFraction,
             hasCover = book.coverBitmap != null,
+            hasAuthor = book.author != null,
+            hasTimeRemaining = timeLabel != null,
         )
     }
     val background = remember(layout, density) { renderCompactV9Background(layout, density) }
@@ -166,7 +176,6 @@ fun CompactCurrentlyReadingWidgetContent(
         }
 
         if (layout.middleTextVisible) {
-            val timeLabel = book.timeRemainingLabel?.let { compactTimeRemainingLabel(it) }
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
@@ -181,7 +190,7 @@ fun CompactCurrentlyReadingWidgetContent(
                             fontWeight = FontWeight.Bold,
                             fontSize = layout.spec.titleFontSp.sp,
                         ),
-                        maxLines = 1,
+                        maxLines = layout.titleMaxLines,
                     )
                     if (book.author != null) {
                         Spacer(GlanceModifier.height(layout.spec.titleAuthorGapDp.dp))

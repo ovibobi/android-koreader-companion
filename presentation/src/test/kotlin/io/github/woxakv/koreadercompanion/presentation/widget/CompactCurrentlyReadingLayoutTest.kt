@@ -28,18 +28,19 @@ class CompactCurrentlyReadingLayoutTest {
         val percentFontSp: Float,
         val textX: Float?,
         val textWidthDp: Float?,
+        val titleMaxLines: Int,
     )
 
     private val canonicalCases = listOf(
-        CanonicalSpecCase(72f, 72f, CompactV9SizeClass.X1, false, 22f, 33f, 5.5f, 19.5f, 9f, 7.5f, 24f, 20f, 10f, 8.5f, 9.5f, null, null),
-        CanonicalSpecCase(110f, 72f, CompactV9SizeClass.X2, false, 18f, 27f, 5.5f, 22.5f, 9f, 7.5f, 24f, 20f, 9f, 8f, 8.5f, 27.5f, 55.5f),
-        CanonicalSpecCase(180f, 72f, CompactV9SizeClass.X3, false, 36f, 54f, 5.5f, 9f, 13f, 10f, 28f, 24f, 11f, 8.5f, 9.5f, 45.5f, 103.5f),
-        CanonicalSpecCase(250f, 72f, CompactV9SizeClass.X4, false, 36f, 54f, 5.5f, 9f, 14f, 11f, 30f, 26f, 12f, 9f, 10.5f, 45.5f, 171.5f),
-        CanonicalSpecCase(320f, 72f, CompactV9SizeClass.X5, false, 36f, 54f, 5.5f, 9f, 15f, 11f, 32f, 28f, 12.5f, 9f, 11f, 45.5f, 239.5f),
-        CanonicalSpecCase(110f, 40f, CompactV9SizeClass.X2, true, 16f, 24f, 4f, 8f, 8f, 7f, 19f, 16f, 7.5f, 6.2f, 7f, 22.5f, 65.5f),
-        CanonicalSpecCase(180f, 40f, CompactV9SizeClass.X3, true, 18f, 27f, 4f, 6.5f, 8.5f, 7f, 22f, 19f, 8f, 6.5f, 7.5f, 24.5f, 130.5f),
-        CanonicalSpecCase(250f, 40f, CompactV9SizeClass.X4, true, 18f, 27f, 4f, 6.5f, 8.5f, 7.5f, 24f, 21f, 8.5f, 6.8f, 8f, 24.5f, 198.5f),
-        CanonicalSpecCase(320f, 40f, CompactV9SizeClass.X5, true, 18f, 27f, 4f, 6.5f, 8.5f, 7.5f, 26f, 23f, 9f, 6.8f, 8f, 24.5f, 266.5f),
+        CanonicalSpecCase(72f, 72f, CompactV9SizeClass.X1, false, 22f, 33f, 5.5f, 19.5f, 9f, 7.5f, 24f, 20f, 10f, 8.5f, 9.5f, null, null, 0),
+        CanonicalSpecCase(110f, 72f, CompactV9SizeClass.X2, false, 18f, 27f, 5.5f, 22.5f, 9f, 7.5f, 24f, 20f, 9f, 8f, 8.5f, 27.5f, 55.5f, 3),
+        CanonicalSpecCase(180f, 72f, CompactV9SizeClass.X3, false, 36f, 54f, 5.5f, 9f, 13f, 10f, 28f, 24f, 11f, 8.5f, 9.5f, 45.5f, 103.5f, 2),
+        CanonicalSpecCase(250f, 72f, CompactV9SizeClass.X4, false, 36f, 54f, 5.5f, 9f, 14f, 11f, 30f, 26f, 12f, 9f, 10.5f, 45.5f, 171.5f, 2),
+        CanonicalSpecCase(320f, 72f, CompactV9SizeClass.X5, false, 36f, 54f, 5.5f, 9f, 15f, 11f, 32f, 28f, 12.5f, 9f, 11f, 45.5f, 239.5f, 1),
+        CanonicalSpecCase(110f, 40f, CompactV9SizeClass.X2, true, 16f, 24f, 4f, 8f, 8f, 7f, 19f, 16f, 7.5f, 6.2f, 7f, 22.5f, 65.5f, 1),
+        CanonicalSpecCase(180f, 40f, CompactV9SizeClass.X3, true, 18f, 27f, 4f, 6.5f, 8.5f, 7f, 22f, 19f, 8f, 6.5f, 7.5f, 24.5f, 130.5f, 1),
+        CanonicalSpecCase(250f, 40f, CompactV9SizeClass.X4, true, 18f, 27f, 4f, 6.5f, 8.5f, 7.5f, 24f, 21f, 8.5f, 6.8f, 8f, 24.5f, 198.5f, 1),
+        CanonicalSpecCase(320f, 40f, CompactV9SizeClass.X5, true, 18f, 27f, 4f, 6.5f, 8.5f, 7.5f, 26f, 23f, 9f, 6.8f, 8f, 24.5f, 266.5f, 1),
     )
 
     @Test
@@ -76,12 +77,123 @@ class CompactCurrentlyReadingLayoutTest {
             assertEquals(label, layout.barX + (case.barWidthDp - case.boxWidthDp) / 2f, layout.barTextX, 0.001f)
             if (case.sizeClass == CompactV9SizeClass.X1) {
                 assertFalse(label, layout.middleTextVisible)
+                assertEquals(label, 0, layout.titleMaxLines)
             } else {
                 assertTrue(label, layout.middleTextVisible)
                 assertEquals(label, case.textX!!, layout.textX, 0.001f)
                 assertEquals(label, case.textWidthDp!!, layout.textWidthDp, 0.001f)
+                assertEquals(label, case.titleMaxLines, layout.titleMaxLines)
             }
         }
+    }
+
+    @Test
+    fun `title max lines follow height buckets and reserve space for author and time`() {
+        fun lines(
+            widthDp: Float,
+            heightDp: Float,
+            hasAuthor: Boolean = true,
+            hasTimeRemaining: Boolean = true,
+        ) = compactV9Layout(
+            widthDp = widthDp,
+            heightDp = heightDp,
+            currentPage = 156,
+            totalPages = 391,
+            percentText = "39%",
+            percentTextWidthDp = 12f,
+            progressFraction = 0.39f,
+            hasCover = true,
+            hasAuthor = hasAuthor,
+            hasTimeRemaining = hasTimeRemaining,
+        ).titleMaxLines
+
+        // 4x1 typical: 14sp title, 11sp author/time; usable height = h - 2dp border.
+        // 1 line fits from 56 dp; 2 lines at 72 dp; 3 lines from 91 dp
+        // (the medium_phone 3x1/1-row grant is ~109 dp -> 3 lines).
+        assertEquals(1, lines(250f, 56f))
+        assertEquals(1, lines(250f, 71f))
+        assertEquals(2, lines(250f, 72f))
+        assertEquals(2, lines(250f, 90f))
+        assertEquals(3, lines(250f, 91f))
+        assertEquals(3, lines(250f, 109f))
+        assertEquals(3, lines(250f, 300f))
+
+        // Other size classes have their own font-size-dependent thresholds.
+        assertEquals(2, lines(180f, 83f)) // 3x1: 13sp title, 10sp details -> 3 lines from 84 dp
+        assertEquals(3, lines(180f, 84f))
+        assertEquals(2, lines(110f, 60f)) // 2x1: 9sp title, 7.5sp details -> 3 lines from 61 dp
+        assertEquals(3, lines(110f, 61f))
+        assertEquals(1, lines(320f, 72f)) // 5x1: 15sp title needs 75 dp for 2 lines
+        assertEquals(1, lines(320f, 74f))
+        assertEquals(2, lines(320f, 75f))
+        assertEquals(2, lines(320f, 94f))
+        assertEquals(3, lines(320f, 95f))
+
+        // 40 dp floor keeps author/time and stays at 1 title line; with no
+        // details (Mihon) it can use 2 lines but is capped below typical 3.
+        assertEquals(1, lines(250f, 40f))
+        assertEquals(1, lines(110f, 40f))
+        assertEquals(2, lines(250f, 40f, hasAuthor = false, hasTimeRemaining = false))
+        assertEquals(2, lines(110f, 40f, hasAuthor = false, hasTimeRemaining = false))
+
+        // Mihon / missing details free space for more title lines at typical height.
+        assertEquals(3, lines(250f, 72f, hasAuthor = false, hasTimeRemaining = false))
+        assertEquals(2, lines(250f, 72f, hasAuthor = true, hasTimeRemaining = false))
+        assertEquals(3, lines(250f, 90f, hasAuthor = true, hasTimeRemaining = false))
+
+        // 1x1 renders no title at all.
+        assertEquals(0, lines(72f, 72f))
+    }
+
+    @Test
+    fun `long title can wrap to three lines at comfortable height without crowding details`() {
+        val longTitle = "The Time Paradox: The New Psychology of Time That Will Change Your Life"
+        assertTrue(longTitle.length > 40)
+
+        val comfortable = compactV9Layout(
+            widthDp = 266f,
+            heightDp = 109f,
+            currentPage = 156,
+            totalPages = 391,
+            percentText = "39%",
+            percentTextWidthDp = 20f,
+            progressFraction = 0.39f,
+            hasCover = true,
+            hasAuthor = true,
+            hasTimeRemaining = true,
+        )
+        assertEquals(CompactV9SizeClass.X4, comfortable.spec.sizeClass)
+        assertEquals(3, comfortable.titleMaxLines)
+        assertTrue(comfortable.middleTextVisible)
+        // The conservative line-height budget for 3 title lines + author +
+        // time must fit inside the card's usable height (height - 2dp border).
+        val titleLineHeightDp =
+            comfortable.spec.titleFontSp * COMPACT_V9_TITLE_LINE_HEIGHT_FACTOR
+        val detailLineHeightDp =
+            comfortable.spec.detailFontSp * COMPACT_V9_DETAIL_LINE_HEIGHT_FACTOR
+        val blockHeightDp = 3f * titleLineHeightDp +
+            comfortable.spec.titleAuthorGapDp +
+            2f * detailLineHeightDp +
+            comfortable.spec.authorTimeGapDp
+        assertTrue(
+            blockHeightDp <= comfortable.heightDp - 2f * COMPACT_V9_BORDER_WIDTH_DP,
+        )
+
+        // At the canonical 72dp reference the same long title wraps to 2
+        // lines (still above the old single-line limit) with details visible.
+        val reference = compactV9Layout(
+            widthDp = 266f,
+            heightDp = 72f,
+            currentPage = 156,
+            totalPages = 391,
+            percentText = "39%",
+            percentTextWidthDp = 20f,
+            progressFraction = 0.39f,
+            hasCover = true,
+            hasAuthor = true,
+            hasTimeRemaining = true,
+        )
+        assertEquals(2, reference.titleMaxLines)
     }
 
     @Test
