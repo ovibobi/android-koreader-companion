@@ -22,5 +22,10 @@ class CombinedWidgetReceiver : GlanceAppWidgetReceiver() {
     lateinit var getStatsSourceFilter: GetStatsSourceFilterUseCase
 
     override val glanceAppWidget: GlanceAppWidget
-        get() = CombinedGlanceWidget(getCurrentBook, getReadingStatsSummary, getMergedDailyReadingStats, getStatsSourceFilter)
+        get() = CombinedGlanceWidget(
+            getCurrentBook,
+            getReadingStatsSummary,
+            getMergedDailyReadingStats,
+            getStatsSourceFilter,
+        )
 }

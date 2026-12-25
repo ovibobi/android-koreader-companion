@@ -17,12 +17,16 @@
     <!--
         Package visibility (Android 11+): without this, PackageManager.getLaunchIntentForPackage
         silently returns null for Mihon and the "Currently Reading" Mihon card's tap-to-open
-        becomes a no-op - no crash, no log, just nothing happens. KOReader doesn't need an entry
-        here since it's opened via a content:// ACTION_VIEW intent, which the system resolves on
-        this app's behalf regardless of queries visibility.
+        becomes a no-op - no crash, no log, just nothing happens. KOReader now also needs entries
+        here for the optional "Open KOReader directly" widget tap setting, which calls
+        getLaunchIntentForPackage("org.koreader.launcher" / "org.koreader.launcher.fdroid").
+        Without them that lookup always returns null and the widget would silently fall back to
+        the file intent instead of opening KOReader directly.
     -->
     <queries>
         <package android:name="app.mihon" />
+        <package android:name="org.koreader.launcher" />
+        <package android:name="org.koreader.launcher.fdroid" />
     </queries>
 
     <application
@@ -43,6 +47,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Transparent trampoline for currently-reading widget book taps.
+            Resolves the persisted Widget tap setting at tap time so existing
+            widgets do not keep a stale baked click intent.
+        -->
+        <activity
+            android:name=".app.widget.WidgetBookTapActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
             android:name=".app.widget.CurrentlyReadingWidgetReceiver"

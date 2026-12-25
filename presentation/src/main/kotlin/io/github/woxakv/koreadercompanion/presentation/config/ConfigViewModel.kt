@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.woxakv.koreadercompanion.core.result.fold
+import io.github.woxakv.koreadercompanion.domain.model.WidgetTapAction
 import io.github.woxakv.koreadercompanion.domain.repository.StorageTarget
 import io.github.woxakv.koreadercompanion.domain.scheduler.WidgetRefreshScheduler
 import io.github.woxakv.koreadercompanion.domain.usecase.GrantBooksAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GrantKoreaderAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GrantMihonAccessUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.GetWidgetTapActionUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.HasBooksAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.HasKoreaderAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.HasMihonAccessUseCase
@@ -16,6 +18,7 @@ import io.github.woxakv.koreadercompanion.domain.usecase.IsMihonGrantNarrowUseCa
 import io.github.woxakv.koreadercompanion.domain.usecase.RevokeBooksAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.RevokeKoreaderAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.RevokeMihonAccessUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.SetWidgetTapActionUseCase
 import io.github.woxakv.koreadercompanion.presentation.navigation.StorageGrantCoordinator
 import io.github.woxakv.koreadercompanion.presentation.navigation.StorageGrantUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,8 @@ class ConfigViewModel @Inject constructor(
     revokeMihonAccess: RevokeMihonAccessUseCase,
     private val isMihonGrantNarrow: IsMihonGrantNarrowUseCase,
     private val widgetRefreshScheduler: WidgetRefreshScheduler,
+    private val getWidgetTapAction: GetWidgetTapActionUseCase,
+    private val setWidgetTapAction: SetWidgetTapActionUseCase,
 ) : ViewModel() {
 
     private val grantCoordinator = StorageGrantCoordinator(
@@ -60,6 +65,9 @@ class ConfigViewModel @Inject constructor(
     private val _state = MutableStateFlow(StorageGrantUiState())
     val state: StateFlow<StorageGrantUiState> = _state.asStateFlow()
 
+    private val _widgetTapAction = MutableStateFlow(WidgetTapAction.DEFAULT)
+    val widgetTapAction: StateFlow<WidgetTapAction> = _widgetTapAction.asStateFlow()
+
     init {
         viewModelScope.launch {
             val grants = grantCoordinator.currentGrants()
@@ -67,6 +75,25 @@ class ConfigViewModel @Inject constructor(
                 grants = grants,
                 mihonGrantNarrow = if (grants[StorageTarget.MIHON] == true) isMihonGrantNarrow() else false,
             )
+        }
+        viewModelScope.launch {
+            _widgetTapAction.value = getWidgetTapAction()
+        }
+    }
+
+    /**
+     * Persists the widget tap mode. The widget click path resolves this
+     * setting at tap time in WidgetBookTapActivity, so existing widgets
+     * apply the new mode on their next tap without waiting for a refresh.
+     * Still request a refresh to keep widget data current and re-render any
+     * widget instance placed by an older build whose click intent baked the
+     * old action directly instead of using the trampoline.
+     */
+    fun onWidgetTapActionSelected(action: WidgetTapAction) {
+        _widgetTapAction.value = action
+        viewModelScope.launch {
+            setWidgetTapAction(action)
+            widgetRefreshScheduler.requestImmediateRefresh()
         }
     }
 

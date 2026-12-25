@@ -1,7 +1,6 @@
 package io.github.woxakv.koreadercompanion.app.widget
 
 import android.content.Context
-import android.content.Intent
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
@@ -16,9 +15,7 @@ import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMergedDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetReadingStatsSummaryUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetStatsSourceFilterUseCase
-import io.github.woxakv.koreadercompanion.presentation.currentlyreading.CurrentBookUi
 import io.github.woxakv.koreadercompanion.presentation.currentlyreading.toUi
-import io.github.woxakv.koreadercompanion.presentation.util.openInKoreaderIntent
 import io.github.woxakv.koreadercompanion.presentation.widget.CALENDAR_GRID_GRAPH_CELL_GAP_HORIZONTAL_PX
 import io.github.woxakv.koreadercompanion.presentation.widget.CALENDAR_GRID_GRAPH_CELL_GAP_PX
 import io.github.woxakv.koreadercompanion.presentation.widget.CALENDAR_GRID_GRAPH_CELL_SIZE_PX
@@ -97,7 +94,7 @@ class CombinedGlanceWidget(
                 book = book,
                 summary = summary,
                 heatmapBitmap = bitmap,
-                onBookClick = actionStartActivityIntent(tapIntent(context, book)),
+                onBookClick = actionStartActivityIntent(widgetBookTapIntent(context, book)),
                 // Both the stats and heatmap sections; the book row above keeps
                 // its own KOReader-opening intent.
                 onOtherClick = actionStartActivityIntent(MainActivity.statsIntent(context)),
@@ -107,9 +104,4 @@ class CombinedGlanceWidget(
             )
         }
     }
-
-    /** Tapping the book section opens it directly in KOReader when possible, else opens the app. */
-    private fun tapIntent(context: Context, book: CurrentBookUi?): Intent =
-        book?.openInKoreaderUri?.let { openInKoreaderIntent(context, it) }
-            ?: Intent(context, MainActivity::class.java)
 }
