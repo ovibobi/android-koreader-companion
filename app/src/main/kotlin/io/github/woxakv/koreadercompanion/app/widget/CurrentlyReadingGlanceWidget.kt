@@ -1,19 +1,15 @@
 package io.github.woxakv.koreadercompanion.app.widget
 
 import android.content.Context
-import android.content.Intent
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
-import io.github.woxakv.koreadercompanion.app.MainActivity
 import io.github.woxakv.koreadercompanion.core.result.Try
 import io.github.woxakv.koreadercompanion.domain.error.isSetupIssue
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
-import io.github.woxakv.koreadercompanion.presentation.currentlyreading.CurrentBookUi
 import io.github.woxakv.koreadercompanion.presentation.currentlyreading.toUi
-import io.github.woxakv.koreadercompanion.presentation.util.openInKoreaderIntent
 import io.github.woxakv.koreadercompanion.presentation.widget.CurrentlyReadingWidgetContent
 
 private const val SETUP_MESSAGE = "Open KOReader Companion to set up"
@@ -51,14 +47,9 @@ class CurrentlyReadingGlanceWidget(
         provideContent {
             CurrentlyReadingWidgetContent(
                 book = book,
-                onClick = actionStartActivity(tapIntent(context, book)),
+                onClick = actionStartActivity(widgetBookTapIntent(context, book)),
                 emptyStateMessage = emptyStateMessage,
             )
         }
     }
-
-    /** Tapping the widget opens the book directly in KOReader when possible, else opens the app. */
-    private fun tapIntent(context: Context, book: CurrentBookUi?): Intent =
-        book?.openInKoreaderUri?.let { openInKoreaderIntent(context, it) }
-            ?: Intent(context, MainActivity::class.java)
 }

@@ -13,6 +13,7 @@ import io.github.woxakv.koreadercompanion.domain.repository.VocabDefinitionRepos
 import io.github.woxakv.koreadercompanion.domain.repository.VocabFilterRepository
 import io.github.woxakv.koreadercompanion.domain.repository.VocabReviewRepository
 import io.github.woxakv.koreadercompanion.domain.repository.VocabularyRepository
+import io.github.woxakv.koreadercompanion.domain.repository.WidgetTapSettingsRepository
 import io.github.woxakv.koreadercompanion.domain.usecase.BucketDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetDailyReadingStatsUseCase
@@ -26,6 +27,7 @@ import io.github.woxakv.koreadercompanion.domain.usecase.GetVocabFilterOptionsUs
 import io.github.woxakv.koreadercompanion.domain.usecase.GetVocabFilterSelectionUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetVocabLanguageOptionsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetVocabWordListUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.GetWidgetTapActionUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GradeVocabCardUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GrantBooksAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GrantKoreaderAccessUseCase
@@ -40,6 +42,7 @@ import io.github.woxakv.koreadercompanion.domain.usecase.RevokeKoreaderAccessUse
 import io.github.woxakv.koreadercompanion.domain.usecase.RevokeMihonAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetStatsSourceFilterUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetVocabFilterSelectionUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.SetWidgetTapActionUseCase
 
 /**
  * Domain's UseCases are plain classes with no Hilt annotations (domain stays
@@ -193,4 +196,12 @@ object UseCaseModule {
     @Provides
     fun provideBucketDailyReadingStatsUseCase(): BucketDailyReadingStatsUseCase =
         BucketDailyReadingStatsUseCase()
+
+    @Provides
+    fun provideGetWidgetTapActionUseCase(repository: WidgetTapSettingsRepository): GetWidgetTapActionUseCase =
+        GetWidgetTapActionUseCase(repository)
+
+    @Provides
+    fun provideSetWidgetTapActionUseCase(repository: WidgetTapSettingsRepository): SetWidgetTapActionUseCase =
+        SetWidgetTapActionUseCase(repository)
 }

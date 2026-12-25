@@ -122,11 +122,14 @@ fun AppNavHost(
             composable(AppDestinations.CONFIG) {
                 val viewModel: ConfigViewModel = hiltViewModel()
                 val state by viewModel.state.collectAsState()
+                val widgetTapAction by viewModel.widgetTapAction.collectAsState()
 
                 ConfigScreen(
                     state = state,
+                    widgetTapAction = widgetTapAction,
                     onTreeSelected = viewModel::onTreeSelected,
                     onRevoke = viewModel::onRevoke,
+                    onWidgetTapActionSelected = viewModel::onWidgetTapActionSelected,
                 )
             }
 

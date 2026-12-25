@@ -19,7 +19,6 @@ import io.github.woxakv.koreadercompanion.domain.usecase.GetReadingStatsSummaryU
 import io.github.woxakv.koreadercompanion.domain.usecase.GetStatsSourceFilterUseCase
 import io.github.woxakv.koreadercompanion.presentation.currentlyreading.CurrentBookUi
 import io.github.woxakv.koreadercompanion.presentation.currentlyreading.toUi
-import io.github.woxakv.koreadercompanion.presentation.util.openInKoreaderIntent
 import io.github.woxakv.koreadercompanion.presentation.widget.AllSourcesWidgetContent
 import io.github.woxakv.koreadercompanion.presentation.widget.CALENDAR_GRID_GRAPH_CELL_GAP_HORIZONTAL_PX
 import io.github.woxakv.koreadercompanion.presentation.widget.CALENDAR_GRID_GRAPH_CELL_GAP_PX
@@ -107,7 +106,7 @@ class AllSourcesGlanceWidget(
                 mihonBook = mihonBook,
                 summary = summary,
                 heatmapBitmap = bitmap,
-                onKoreaderBookClick = actionStartActivityIntent(koreaderTapIntent(context, book)),
+                onKoreaderBookClick = actionStartActivityIntent(widgetBookTapIntent(context, book)),
                 onMihonBookClick = actionStartActivityIntent(mihonTapIntent(context, mihonBook)),
                 // Both the stats and heatmap sections; the two book rows above
                 // keep their own KOReader/Mihon-opening intents.
@@ -118,11 +117,6 @@ class AllSourcesGlanceWidget(
             )
         }
     }
-
-    /** Tapping the KOReader book section opens it directly in KOReader when possible, else opens the app. */
-    private fun koreaderTapIntent(context: Context, book: CurrentBookUi?): Intent =
-        book?.openInKoreaderUri?.let { openInKoreaderIntent(context, it) }
-            ?: Intent(context, MainActivity::class.java)
 
     /**
      * Tapping the Mihon book section opens Mihon directly when possible,

@@ -15,6 +15,7 @@ import io.github.woxakv.koreadercompanion.data.repository.VocabDefinitionReposit
 import io.github.woxakv.koreadercompanion.data.repository.VocabFilterRepositoryImpl
 import io.github.woxakv.koreadercompanion.data.repository.VocabReviewRepositoryImpl
 import io.github.woxakv.koreadercompanion.data.repository.VocabularyRepositoryImpl
+import io.github.woxakv.koreadercompanion.data.repository.WidgetTapSettingsRepositoryImpl
 import io.github.woxakv.koreadercompanion.domain.repository.CurrentBookRepository
 import io.github.woxakv.koreadercompanion.domain.repository.MihonGrantRepository
 import io.github.woxakv.koreadercompanion.domain.repository.ReadingStatsRepository
@@ -24,6 +25,7 @@ import io.github.woxakv.koreadercompanion.domain.repository.VocabDefinitionRepos
 import io.github.woxakv.koreadercompanion.domain.repository.VocabFilterRepository
 import io.github.woxakv.koreadercompanion.domain.repository.VocabReviewRepository
 import io.github.woxakv.koreadercompanion.domain.repository.VocabularyRepository
+import io.github.woxakv.koreadercompanion.domain.repository.WidgetTapSettingsRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -65,4 +67,7 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindVocabDefinitionRepository(impl: VocabDefinitionRepositoryImpl): VocabDefinitionRepository
+
+    @Binds
+    abstract fun bindWidgetTapSettingsRepository(impl: WidgetTapSettingsRepositoryImpl): WidgetTapSettingsRepository
 }

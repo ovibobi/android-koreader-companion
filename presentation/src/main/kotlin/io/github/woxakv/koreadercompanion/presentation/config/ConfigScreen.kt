@@ -3,8 +3,11 @@ package io.github.woxakv.koreadercompanion.presentation.config
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.woxakv.koreadercompanion.designsystem.components.FilterChipRow
+import io.github.woxakv.koreadercompanion.domain.model.WidgetTapAction
 import io.github.woxakv.koreadercompanion.domain.repository.StorageTarget
 import io.github.woxakv.koreadercompanion.presentation.navigation.StorageGrantUiState
 import io.github.woxakv.koreadercompanion.presentation.onboarding.KOREADER_FOLDER_HINT_URI
@@ -30,8 +35,10 @@ import io.github.woxakv.koreadercompanion.presentation.onboarding.StorageGrantSe
 @Composable
 fun ConfigScreen(
     state: StorageGrantUiState,
+    widgetTapAction: WidgetTapAction,
     onTreeSelected: (StorageTarget, String) -> Unit,
     onRevoke: (StorageTarget) -> Unit,
+    onWidgetTapActionSelected: (WidgetTapAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -57,7 +64,7 @@ fun ConfigScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Storage access", style = MaterialTheme.typography.titleLarge)
 
         Spacer(Modifier.height(24.dp))
@@ -100,10 +107,32 @@ fun ConfigScreen(
             Text("Re-grant the Mihon folder to also show manga cover art.", style = MaterialTheme.typography.bodyMedium)
         }
 
+        Spacer(Modifier.height(24.dp))
+        Column {
+            Text("4. Widget tap", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "When tapping a widget's book: open KOReader directly, or open " +
+                    "the book file and let Android choose an app. If KOReader isn't " +
+                    "installed, open KOReader falls back to opening the file.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            FilterChipRow(
+                options = listOf(
+                    WidgetTapAction.OPEN_KOREADER to "Open KOReader",
+                    WidgetTapAction.OPEN_FILE to "Open the file",
+                ),
+                selected = widgetTapAction,
+                onSelected = onWidgetTapActionSelected,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         if (!batteryOptimizationExempt) {
             Spacer(Modifier.height(24.dp))
             Column {
-                Text("4. Background refresh", style = MaterialTheme.typography.titleMedium)
+                Text("5. Background refresh", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Allow this app to run in the background so the widget keeps " +
