@@ -10,9 +10,10 @@
     0 matches the other widgets: refreshes come from the WorkManager 15-minute
     fallback/app-open immediate refresh (WidgetUpdateScheduler /
     WidgetRefreshWorker / AppStartViewModel) plus lightweight in-process
-    triggers while the app process is alive (screen-on/unlock/home-return
-    broadcasts and a 60s screen-on ticker, gated on widget existence -
-    WidgetLiveRefresh). Re-add the widget after install
+    triggers (screen-on/unlock/home-return broadcasts while the process is
+    alive plus a short screen-interactive non-wakeup alarm chain that also
+    survives process death, both gated on widget existence -
+    WidgetLiveRefresh / WidgetRefreshAlarms). Re-add the widget after install
     when upgrading from the previous minWidth 250dp / horizontal-only XML.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"

@@ -31,10 +31,18 @@ class WidgetLiveRefreshPolicyTest {
     }
 
     @Test
-    fun `ticker requires interactive screen widgets present and app in background`() {
-        assertTrue(shouldRunLiveTicker(screenInteractive = true, hasWidgets = true, appInForeground = false))
-        assertFalse(shouldRunLiveTicker(screenInteractive = false, hasWidgets = true, appInForeground = false))
-        assertFalse(shouldRunLiveTicker(screenInteractive = true, hasWidgets = false, appInForeground = false))
-        assertFalse(shouldRunLiveTicker(screenInteractive = true, hasWidgets = true, appInForeground = true))
+    fun `refresh alarm chain runs only with widgets present and app in background`() {
+        assertTrue(shouldScheduleRefreshAlarm(hasWidgets = true, appInForeground = false))
+        assertFalse(shouldScheduleRefreshAlarm(hasWidgets = false, appInForeground = false))
+        assertFalse(shouldScheduleRefreshAlarm(hasWidgets = true, appInForeground = true))
+        assertFalse(shouldScheduleRefreshAlarm(hasWidgets = false, appInForeground = true))
+    }
+
+    @Test
+    fun `alarm receipt refreshes only while screen is interactive and a widget exists`() {
+        assertTrue(shouldRefreshOnAlarm(screenInteractive = true, hasWidgets = true))
+        assertFalse(shouldRefreshOnAlarm(screenInteractive = false, hasWidgets = true))
+        assertFalse(shouldRefreshOnAlarm(screenInteractive = true, hasWidgets = false))
+        assertFalse(shouldRefreshOnAlarm(screenInteractive = false, hasWidgets = false))
     }
 }

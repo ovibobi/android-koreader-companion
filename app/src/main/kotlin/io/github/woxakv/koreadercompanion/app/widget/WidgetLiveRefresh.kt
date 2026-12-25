@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
-import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -17,8 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -37,14 +34,19 @@ private const val TAG = "WidgetLiveRefresh"
  *    WorkManager scheduling latency) with a 2 s burst-coalescing window. These
  *    broadcasts are not delivered to manifest receivers on API 26+, so this
  *    only works while the app process happens to be alive; otherwise the
- *    15-minute WorkManager job and app-open refresh remain the fallback.
- * 2. A 60 s in-process ticker while the screen is interactive, at least one
- *    widget is bound, and this app is not in the foreground (covers gesture
- *    home returns that send no home-key broadcast, and launches that do not
- *    emit screen events). It stops on screen-off, when no widget exists, or
- *    when the process is killed - zero background wakeups.
+ *    process-independent alarm chain and the 15-minute WorkManager job cover
+ *    it.
+ * 2. [WidgetRefreshAlarms]: a short chain of non-wakeup ELAPSED_REALTIME
+ *    alarms to [WidgetLiveRefreshAlarmReceiver] while a widget is bound and
+ *    our app is backgrounded. Unlike an in-process ticker it can start a
+ *    frozen/killed process, which is what makes returning to the home screen
+ *    from KOReader refresh soon on Android 16 / MIUI gesture navigation where
+ *    no home-key broadcast is delivered. It never wakes a sleeping device
+ *    while the screen is off; an overdue alarm fires as soon as the screen
+ *    wakes.
  * 3. Lifecycle hook: refresh when the user leaves this app (returns to the
- *    home screen), and pause/start the ticker with foreground changes.
+ *    home screen), cancel the alarm chain while our UI is foreground, and
+ *    reschedule it when going to background.
  *
  * All work is serialized with WorkManager refreshes through
  * [WidgetRefresher]'s mutex; all controller state is touched on the main
@@ -58,27 +60,21 @@ class WidgetLiveRefresh @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var started = false
-    private var tickerJob: Job? = null
     private var refreshJob: Job? = null
     private var lastEventRefreshAtMs = 0L
-    private var appInForeground = false
+    @Volatile
+    internal var appInForeground = false
     private var startedActivities = 0
-    private var screenInteractive = true
 
     private val resyncReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (liveRefreshActionFor(intent?.action)) {
                 LiveRefreshAction.REFRESH -> {
-                    screenInteractive = true
-                    updateTicker()
+                    updateRefreshSchedule()
                     requestEventRefresh()
                 }
 
-                LiveRefreshAction.SCREEN_OFF -> {
-                    screenInteractive = false
-                    tickerJob?.cancel()
-                    tickerJob = null
-                }
+                LiveRefreshAction.SCREEN_OFF -> Unit
 
                 null -> Unit
             }
@@ -90,7 +86,7 @@ class WidgetLiveRefresh @Inject constructor(
             startedActivities++
             if (startedActivities == 1) {
                 appInForeground = true
-                updateTicker()
+                updateRefreshSchedule()
             }
         }
 
@@ -98,7 +94,7 @@ class WidgetLiveRefresh @Inject constructor(
             startedActivities = (startedActivities - 1).coerceAtLeast(0)
             if (startedActivities == 0) {
                 appInForeground = false
-                updateTicker()
+                updateRefreshSchedule()
                 // Leaving the companion app usually lands on the home screen
                 // where the widget is visible - refresh it right away.
                 requestEventRefresh()
@@ -115,7 +111,6 @@ class WidgetLiveRefresh @Inject constructor(
     fun start(application: Application) {
         if (started) return
         started = true
-        screenInteractive = isScreenInteractive()
         application.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
 
         val filter = IntentFilter().apply {
@@ -132,32 +127,14 @@ class WidgetLiveRefresh @Inject constructor(
             filter,
             ContextCompat.RECEIVER_EXPORTED,
         )
-        updateTicker()
+        updateRefreshSchedule()
     }
 
-    private fun updateTicker() {
-        val shouldTick = shouldRunLiveTicker(
-            screenInteractive = screenInteractive,
-            hasWidgets = WidgetRefresher.hasAnyWidget(context),
-            appInForeground = appInForeground,
-        )
-        if (!shouldTick) {
-            tickerJob?.cancel()
-            tickerJob = null
-            return
-        }
-        if (tickerJob?.isActive == true) return
-        tickerJob = scope.launch {
-            while (isActive) {
-                delay(LIVE_TICKER_INTERVAL_MS)
-                if (appInForeground) break
-                if (!isScreenInteractive()) {
-                    screenInteractive = false
-                    break
-                }
-                if (!WidgetRefresher.hasAnyWidget(context)) break
-                runRefresh()
-            }
+    private fun updateRefreshSchedule() {
+        if (shouldScheduleRefreshAlarm(WidgetRefresher.hasAnyWidget(context), appInForeground)) {
+            WidgetRefreshAlarms.scheduleNext(context)
+        } else {
+            WidgetRefreshAlarms.cancel(context)
         }
     }
 
@@ -169,7 +146,7 @@ class WidgetLiveRefresh @Inject constructor(
         lastEventRefreshAtMs = now
         refreshJob = scope.launch {
             runRefresh()
-            updateTicker()
+            updateRefreshSchedule()
         }
     }
 
@@ -180,7 +157,4 @@ class WidgetLiveRefresh @Inject constructor(
             Log.w(TAG, "Live widget refresh failed", error)
         }
     }
-
-    private fun isScreenInteractive(): Boolean =
-        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
 }

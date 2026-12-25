@@ -355,11 +355,22 @@ internal data class SidecarPagePosition(
  *
  * - Total pages prefer the sidecar's `doc_pages` when present and plausible
  *   (positive), else the statistics DB's `book.pages`.
- * - Current page prefers `last_page` (1-based page saved by ReaderPaging for
- *   paged/fixed-layout documents like PDF), coerced into 1..totalPages (so a
- *   corrupted/stale out-of-range value can never produce an impossible page).
- *   Rolling documents (EPUB) do not save `last_page`; they fall back to
- *   `round(percent_finished * totalPages)`, matching the previous behavior.
+ * - Current page prefers `round(percent_finished * totalPages)`. KOReader's
+ *   status bar/footer page number is `ReaderFooter.pageno` (driven by
+ *   ReaderPaging.current_page) and `percent_finished` is saved from
+ *   `footer.percent_finished = footer.pageno / footer.pages`. In continuous
+ *   scroll mode `current_page`/footer `pageno` is the *last/bottom-most* page
+ *   touched by the viewport (e.g. 161 when a sliver of the next page is
+ *   visible), while `ReaderPaging:onSaveSettings` saves `last_page =
+ *   getTopPage()` (the *top-most* page, 160). Preferring `last_page` therefore
+ *   lagged KOReader's status bar by one page in that case; `percent_finished`
+ *   round-trips to footer `pageno` and matches it in both page and scroll
+ *   modes.
+ * - `last_page` (1-based page saved by ReaderPaging for paged/fixed-layout
+ *   documents like PDF) is only a fallback when `percent_finished` is absent,
+ *   coerced into 1..totalPages so a corrupted/stale out-of-range value can
+ *   never produce an impossible page. Rolling documents (EPUB) only save
+ *   `percent_finished`, which lands on the same formula as before.
  * - Returns null when the sidecar carries no usable position, so the caller
  *   can fall back to the statistics watermark + `book.pages` unchanged.
  */
@@ -371,10 +382,10 @@ internal fun resolveSidecarPagePosition(
     val totalPages = sidecarProgress.docPages?.takeIf { it > 0 } ?: statsPages
     if (totalPages <= 0) return null
     val currentPage = when {
-        sidecarProgress.lastPage != null ->
-            sidecarProgress.lastPage.coerceIn(1, totalPages)
         sidecarProgress.percentFinished != null ->
             (sidecarProgress.percentFinished * totalPages).roundToInt().coerceIn(0, totalPages)
+        sidecarProgress.lastPage != null ->
+            sidecarProgress.lastPage.coerceIn(1, totalPages)
         else -> return null
     }
     return SidecarPagePosition(currentPage = currentPage, totalPages = totalPages)

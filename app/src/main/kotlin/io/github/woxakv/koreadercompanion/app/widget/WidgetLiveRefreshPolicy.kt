@@ -16,8 +16,17 @@ internal const val ACTION_SCREEN_ON = "android.intent.action.SCREEN_ON"
 internal const val ACTION_SCREEN_OFF = "android.intent.action.SCREEN_OFF"
 internal const val ACTION_USER_PRESENT = "android.intent.action.USER_PRESENT"
 
-/** Slow in-process ticker while the screen is on and a widget exists. */
-internal const val LIVE_TICKER_INTERVAL_MS = 60_000L
+/**
+ * Screen-interactive refresh cadence. A short chain of non-wakeup
+ * AlarmManager alarms is the process-independent replacement for the old
+ * 60 s in-process coroutine ticker: returning home from KOReader refreshes
+ * the widget within at most this interval, even if the app process was
+ * frozen or killed in the meantime. 8 s measured as exact 8 s ticks on the
+ * Android 16 emulator; Android 16 applies a 75% heuristic window to
+ * `AlarmManager.set` delays of 10 s or more (a 10 s request fired every
+ * ~17.5 s), hence staying below that threshold.
+ */
+internal const val LIVE_REFRESH_INTERVAL_MS = 8_000L
 
 /**
  * Coalesces bursts of wake/unlock/home broadcasts (e.g. SCREEN_ON immediately
@@ -29,7 +38,7 @@ internal enum class LiveRefreshAction {
     /** Refresh bound widgets from the latest sidecar/statistics data. */
     REFRESH,
 
-    /** Screen went off: stop the ticker; no widget refresh is needed. */
+    /** Screen went off: no widget refresh is needed while the display is off. */
     SCREEN_OFF,
 }
 
@@ -56,13 +65,24 @@ internal fun shouldTriggerEventRefresh(
 ): Boolean = lastEventRefreshMs <= 0L || nowMs - lastEventRefreshMs >= minIntervalMs
 
 /**
- * Ticker gate: only while the process is alive (implicit - the coroutine
- * lives in this process), the screen is interactive, at least one widget is
- * placed, and our own UI is not in the foreground. Screen-off cancels it, so
- * it adds zero wakeups while the device is asleep.
+ * Whether the chain of non-wakeup refresh alarms should stay scheduled:
+ * only when at least one widget is bound and our own UI is not in the
+ * foreground. While the app is foreground the widget cannot be visible, so
+ * cancelling the chain there saves refresh work; leaving the app (the usual
+ * path back to the home screen) immediately reschedules it.
  */
-internal fun shouldRunLiveTicker(
-    screenInteractive: Boolean,
+internal fun shouldScheduleRefreshAlarm(
     hasWidgets: Boolean,
     appInForeground: Boolean,
-): Boolean = screenInteractive && hasWidgets && !appInForeground
+): Boolean = hasWidgets && !appInForeground
+
+/**
+ * Alarm receipt gate: refresh only while the screen is interactive and a
+ * widget exists. The alarm itself is a non-wakeup ELAPSED_REALTIME alarm, so
+ * when the screen is off it does not wake the device; once the device wakes
+ * (e.g. screen on) the overdue alarm fires and refreshes.
+ */
+internal fun shouldRefreshOnAlarm(
+    screenInteractive: Boolean,
+    hasWidgets: Boolean,
+): Boolean = screenInteractive && hasWidgets

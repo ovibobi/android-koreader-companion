@@ -8,16 +8,29 @@ import org.junit.Test
 class SidecarPagePositionTest {
 
     @Test
-    fun `prefers last_page and doc_pages for paged documents`() {
+    fun `matches KOReader status bar page when a sliver of the next page is visible`() {
+        // Continuous scroll mode: sidecar last_page = getTopPage() = 160,
+        // footer pageno/current_page = 161, percent_finished = 161/391.
         val position = resolveSidecarPagePosition(
-            SidecarProgress(percentFinished = 144.0 / 391.0, lastPage = 168, docPages = 391),
+            SidecarProgress(percentFinished = 161.0 / 391.0, lastPage = 160, docPages = 391),
             statsPages = 364,
         )
-        assertEquals(SidecarPagePosition(currentPage = 168, totalPages = 391), position)
+        assertEquals(SidecarPagePosition(currentPage = 161, totalPages = 391), position)
+        assertEquals(
+            SidecarPagePosition(currentPage = 161, totalPages = 391),
+            resolveSidecarPagePosition(
+                SidecarProgress(percentFinished = 161.0 / 391.0, lastPage = 160, docPages = null),
+                statsPages = 391,
+            ),
+        )
     }
 
     @Test
-    fun `clamps last_page to 1 through totalPages`() {
+    fun `falls back to last_page when percent_finished is missing and clamps it`() {
+        assertEquals(
+            SidecarPagePosition(168, 391),
+            resolveSidecarPagePosition(SidecarProgress(null, lastPage = 168, docPages = 391), 364),
+        )
         assertEquals(
             SidecarPagePosition(391, 391),
             resolveSidecarPagePosition(SidecarProgress(null, lastPage = 500, docPages = 391), 364),
@@ -33,7 +46,7 @@ class SidecarPagePositionTest {
     }
 
     @Test
-    fun `falls back to percent_finished scaled by totalPages when last_page is missing`() {
+    fun `uses percent_finished scaled by totalPages when last_page is missing or agrees`() {
         assertEquals(
             SidecarPagePosition(168, 391),
             resolveSidecarPagePosition(SidecarProgress(0.43, lastPage = null, docPages = 391), 364),
@@ -48,11 +61,11 @@ class SidecarPagePositionTest {
     fun `rejects implausible doc_pages and uses statistics pages`() {
         assertEquals(
             SidecarPagePosition(168, 364),
-            resolveSidecarPagePosition(SidecarProgress(0.43, lastPage = 168, docPages = 0), 364),
+            resolveSidecarPagePosition(SidecarProgress(168.0 / 364.0, lastPage = 168, docPages = 0), 364),
         )
         assertEquals(
             SidecarPagePosition(168, 364),
-            resolveSidecarPagePosition(SidecarProgress(0.43, lastPage = 168, docPages = -8), 364),
+            resolveSidecarPagePosition(SidecarProgress(168.0 / 364.0, lastPage = 168, docPages = -8), 364),
         )
         // last_page is clamped against the fallback statistics page count.
         assertEquals(

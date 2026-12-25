@@ -165,7 +165,7 @@ class CurrentBookRepositoryImplTest {
     }
 
     @Test
-    fun `paged PDF sidecar last_page and doc_pages override statistics page and percent`() = runBlocking {
+    fun `paged PDF sidecar percent_finished matches KOReader status bar when next page is partly visible`() = runBlocking {
         val pdfPath = "/storage/emulated/0/Books/L'Attentat.pdf"
         val pdfSidecarPath = "/storage/emulated/0/Books/L'Attentat.sdr/metadata.pdf.lua"
         coEvery { readerSettingsDataSource.readLastFile(settingsDocumentFile) } returns pdfPath
@@ -173,15 +173,17 @@ class CurrentBookRepositoryImplTest {
         every { koreaderFileResolver.resolve(booksRoot, pdfSidecarPath) } returns sidecarDocumentFile
         coEvery { pdfCoverDataSource.extractCoverBytes(epubDocumentFile, pdfPath) } returns null
         coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
-            SidecarProgress(percentFinished = 144.0 / 391.0, lastPage = 168, docPages = 391)
+            SidecarProgress(percentFinished = 161.0 / 391.0, lastPage = 160, docPages = 391)
 
         val result = repository.getCurrentBook()
 
         assertTrue(result is Try.Success)
         val book = (result as Try.Success).value
-        // Exact sidecar last_page (168) beats round(percent_finished * pages)
-        // (144), and doc_pages (391) beats the statistics book.pages (364).
-        assertEquals(168, book.progress.currentPage)
+        // KOReader footer/status bar is at 161 (bottom-most page of the
+        // continuous-scroll viewport) while last_page saved getTopPage()=160;
+        // percent_finished = 161/391 resolves to 161, and doc_pages (391)
+        // beats the statistics book.pages (364).
+        assertEquals(161, book.progress.currentPage)
         assertEquals(391, book.progress.totalPages)
     }
 
@@ -205,7 +207,7 @@ class CurrentBookRepositoryImplTest {
         every { koreaderFileResolver.resolve(booksRoot, sidecarPath) } returns sidecarDocumentFile
         coEvery { epubCoverDataSource.extractCoverBytes(epubDocumentFile) } returns byteArrayOf(1, 2, 3)
         coEvery { bookProgressDataSource.readProgress(sidecarDocumentFile) } returns
-            SidecarProgress(percentFinished = 0.43, lastPage = 168, docPages = 0)
+            SidecarProgress(percentFinished = 168.0 / 364.0, lastPage = 168, docPages = 0)
 
         val result = repository.getCurrentBook()
 
