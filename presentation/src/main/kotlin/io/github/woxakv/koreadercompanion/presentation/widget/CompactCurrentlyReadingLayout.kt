@@ -6,9 +6,9 @@ package io.github.woxakv.koreadercompanion.presentation.widget
  * (mockup reference: compact-widget-v9/README.md and overview.html).
  *
  * v9 summary:
- * - 80% white card (#CCFFFFFF) with left corners rounded 11 dp and square
- *   right corners, closed by one uninterrupted 1 dp black outer border drawn
- *   inside the widget bounds.
+ * - Opaque white card (#FFFFFFFF) with left corners rounded 11 dp and
+ *   square right corners, closed by one uninterrupted 1 dp black outer
+ *   border drawn inside the widget bounds.
  * - Full-height right edge progress bar flush to the right/top/bottom edges:
  *   #E0E0E0 track + black fill from top to bottom, current page fixed at the
  *   top, total pages fixed at the bottom, and a white percentage pill riding

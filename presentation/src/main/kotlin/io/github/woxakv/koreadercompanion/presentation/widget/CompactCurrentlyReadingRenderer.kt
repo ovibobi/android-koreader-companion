@@ -11,11 +11,14 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Canvas bitmap rendering for the v9 compact widget: card silhouette
- * (rounded-left 11 dp, square-right), right edge progress bar track/fill,
- * percentage pill plate, and the uninterrupted 1 dp black outer border drawn
- * last on top of everything. Native Glance Text is overlaid on top for
- * title/author/time/current/total/percentage for crisp, scalable type.
+ * Canvas bitmap rendering for the v9 compact widget: opaque white card
+ * silhouette (rounded-left 11 dp, square-right), right edge progress bar
+ * track/fill, percentage pill plate, and the uninterrupted 1 dp black outer
+ * border drawn last on top of everything. Native Glance Text is overlaid on
+ * top for title/author/time/current/total/percentage for crisp, scalable
+ * type. Only pixels outside the two rounded-left corner arcs stay
+ * transparent so the rounded silhouette renders cleanly; the card fill
+ * itself is fully opaque (no wallpaper show-through).
  *
  * Bitmaps are deliberately capped to binder-safe dimensions (max 560 px per
  * side and max 120,000 pixels, i.e. <= ~480 KB ARGB_8888) and regenerated on
@@ -31,7 +34,7 @@ internal data class CompactV9BitmapSize(
 internal const val COMPACT_V9_MAX_BITMAP_DIMENSION_PX = 560
 internal const val COMPACT_V9_MAX_BITMAP_PIXELS = 120_000
 
-internal val COMPACT_V9_CARD_COLOR = 0xCCFFFFFF.toInt()
+internal val COMPACT_V9_CARD_COLOR = 0xFFFFFFFF.toInt()
 internal val COMPACT_V9_TRACK_COLOR = 0xFFE0E0E0.toInt()
 internal val COMPACT_V9_PILL_COLOR = 0xFFFDFDFB.toInt()
 internal val COMPACT_V9_BORDER_COLOR = 0xFF000000.toInt()

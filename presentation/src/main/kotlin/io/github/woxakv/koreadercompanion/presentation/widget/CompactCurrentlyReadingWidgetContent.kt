@@ -48,10 +48,11 @@ private fun barTextColor(isWhite: Boolean) =
  * implementing the owner-approved v9 design.
  *
  * Structure: a single Canvas-rendered background bitmap draws the v9
- * silhouette (80% white card with rounded-left 11 dp / square-right corners),
- * the full-height flush right edge progress bar (track, top-to-bottom black
- * fill and moving white percentage pill plate), and the uninterrupted 1 dp
- * black outer border painted last. Native Glance Text is overlaid on top for
+ * silhouette (opaque white card with rounded-left 11 dp / square-right
+ * corners), the full-height flush right edge progress bar (track,
+ * top-to-bottom black fill and moving white percentage pill plate), and the
+ * uninterrupted 1 dp black outer border painted last. Native Glance Text is
+ * overlaid on top for
  * crisp title / author / time-left / current page / total pages / percentage,
  * and the cover uses the existing rounded cover bitmap helper.
  *

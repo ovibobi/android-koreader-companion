@@ -69,9 +69,9 @@ class CompactCurrentlyReadingRendererTest {
         assertEquals(Color.BLACK, pixel(235f, 0.5f))
         assertEquals(Color.BLACK, pixel(235f, 71.5f))
         assertEquals(Color.BLACK, pixel(0.5f, 36f))
-        // Card interior is 80% white (#CCFFFFFF).
+        // Card interior is fully opaque white (#FFFFFFFF).
         val card = pixel(60f, 36f)
-        assertEquals(0xCC, Color.alpha(card))
+        assertEquals(0xFF, Color.alpha(card))
         assertEquals(255, Color.red(card))
         assertEquals(255, Color.green(card))
         assertEquals(255, Color.blue(card))
@@ -119,7 +119,7 @@ class CompactCurrentlyReadingRendererTest {
         assertEquals(Color.BLACK, pixel(249.5f, 36f))
         assertEquals(Color.BLACK, pixel(125f, 0.5f))
         val card = pixel(125f, 36f)
-        assertEquals(0xCC, Color.alpha(card))
+        assertEquals(0xFF, Color.alpha(card))
         assertEquals(255, Color.red(card))
     }
 
