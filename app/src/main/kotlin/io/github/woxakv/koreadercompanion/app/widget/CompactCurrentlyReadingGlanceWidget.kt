@@ -21,17 +21,16 @@ private const val SETUP_MESSAGE = "Open KOReader Companion to set up"
 /**
  * The concrete GlanceAppWidget lives in :app (not :presentation) because it
  * needs actionStartActivity<MainActivity>(), and MainActivity lives here.
- * Compact 1-row "Option C" peer of [CurrentlyReadingGlanceWidget], showing
- * the same current KOReader book fields.
+ * Compact 1-row v9 peer of [CurrentlyReadingGlanceWidget], showing the same
+ * current KOReader book fields with a full-height right edge progress bar.
  */
 class CompactCurrentlyReadingGlanceWidget(
     private val getCurrentBook: GetCurrentBookUseCase,
 ) : GlanceAppWidget() {
 
     // Exact recomposes for the real granted size so LocalSize (read in
-    // CompactCurrentlyReadingWidgetContent to choose between the comfortable
-    // three-band Option C layout, the 40 dp Variant B layout, and the 3x1 /
-    // 40 dp minimal fallback) reflects reality.
+    // CompactCurrentlyReadingWidgetContent to choose the v9 size-class
+    // layout and regenerate the background bitmap) reflects reality.
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {

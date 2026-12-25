@@ -1,28 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    1-row compact "Option C" widget.
-    Grid formula: 70n - 30 dp. Declaring 4x1 (250 x 40 dp) as the default
-    minimum, per the mockup recommendation: 4x1 is the smallest width where
-    all 7 book-card fields stay legible at the 40 dp formula floor (Variant B
-    tight in CompactCurrentlyReadingWidgetContent); at typical ~56-72 dp
-    grants Variant C (three-band, title-first) is used and resizes cleanly
-    across 4x1/5x1+. targetCellWidth/Height cover API 31+ launchers;
-    minWidth/minHeight are the fallback for older APIs. updatePeriodMillis=0
-    matches the other six widgets: refreshes come from the existing
-    WorkManager 15-minute periodic schedule + app-open immediate refresh
-    (WidgetUpdateScheduler / WidgetRefreshWorker / AppStartViewModel).
+    Compact v9 Currently Reading widget (default 3x1, resizable 1x1..5x1+).
+    Grid formula: 70n - 30 dp. minWidth/minHeight = 40dp makes the widget
+    resizable down to 1x1 / 40 dp, with targetCellWidth 3 / targetCellHeight 1
+    as the default 3x1 placement for API 31+ launchers (minWidth/minHeight are
+    the fallback for older APIs). resizeMode horizontal|vertical allows 1x1,
+    2x1 and wider/taller grants; the content picks v9 size classes from
+    LocalSize. maxResizeWidth 570dp, maxResizeHeight 300dp. updatePeriodMillis
+    0 matches the other widgets: refreshes come from the existing WorkManager
+    15-minute schedule + app-open immediate refresh (WidgetUpdateScheduler /
+    WidgetRefreshWorker / AppStartViewModel). Re-add the widget after install
+    when upgrading from the previous minWidth 250dp / horizontal-only XML.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:previewImage="@drawable/preview_compact_currently_reading"
-    android:minWidth="250dp"
+    android:minWidth="40dp"
     android:minHeight="40dp"
-    android:targetCellWidth="4"
+    android:targetCellWidth="3"
     android:targetCellHeight="1"
-    android:minResizeWidth="250dp"
+    android:minResizeWidth="40dp"
     android:minResizeHeight="40dp"
-    android:maxResizeWidth="500dp"
+    android:maxResizeWidth="570dp"
+    android:maxResizeHeight="300dp"
     android:updatePeriodMillis="0"
-    android:resizeMode="horizontal"
+    android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_compact_currently_reading_description" />

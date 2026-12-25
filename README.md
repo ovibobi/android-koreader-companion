@@ -31,7 +31,8 @@ What works today:
   optimization so background widget refreshes actually run on schedule instead of being deferred by
   the OS.
 - **Seven home-screen widgets** — Currently Reading, "KOReader - Compact current book" (1-row
-  compact layout of the same book fields), Mihon - Current Manga, Reading Stats, Reading Activity,
+  compact layout of the same book fields with a right-edge progress bar), Mihon - Current Manga,
+  Reading Stats, Reading Activity,
   "KOReader - Reading Overview" (KOReader only), and "All - Reading Overview" (KOReader + Mihon
   together) — all refreshed automatically in the background, with a tap-to-refresh option.
   Tapping a stats/heatmap area opens straight to the in-app Stats screen.
