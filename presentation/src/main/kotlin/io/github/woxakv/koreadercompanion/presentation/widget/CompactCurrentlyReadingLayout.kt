@@ -23,6 +23,13 @@ package io.github.woxakv.koreadercompanion.presentation.widget
  *   the mockup notes cover + numbers do not fit there. Taller vertical
  *   grants keep the full-height bar and center the cover/middle text
  *   vertically.
+ * - The title may wrap (end-ellipsized) up to 3 lines on typical-height
+ *   boxes, using the extra vertical space launchers often grant; the max
+ *   line count is derived from the actual granted height, the title/detail
+ *   font sizes and whether author/time are present, so author and time-left
+ *   stay visible and the block never exceeds the card's usable height.
+ *   Floor (40 dp) boxes are capped at 2 lines and normally show 1 with both
+ *   author and time present; 1x1 still omits the middle text entirely.
  * - Missing cover expands the middle text column left; missing author/time
  *   (e.g. Mihon) are omitted; 4+ digit current pages shrink one sp per extra
  *   digit so they fit the bar text box (4x1: 12 sp -> 11 sp).
@@ -76,6 +83,7 @@ internal data class CompactV9Layout(
     val middleTextVisible: Boolean,
     val textX: Float,
     val textWidthDp: Float,
+    val titleMaxLines: Int,
     val barX: Float,
     val barWidthDp: Float,
     val barTextX: Float,
@@ -111,6 +119,14 @@ internal const val COMPACT_V9_WIDTH_X2_MAX_DP = 145f
 internal const val COMPACT_V9_WIDTH_X3_MAX_DP = 215f
 internal const val COMPACT_V9_WIDTH_X4_MAX_DP = 285f
 internal const val COMPACT_V9_BAR_LINE_HEIGHT = 1.05f
+// Glance Text maps to a normal TextView with default font padding; measured
+// on-device line boxes at density 420dpi are ~1.33-1.35x the sp size, not the
+// 1.15x CSS mock line-height. Use conservative factors so wrapped title
+// lines never clip against the card edges.
+internal const val COMPACT_V9_TITLE_LINE_HEIGHT_FACTOR = 1.34f
+internal const val COMPACT_V9_DETAIL_LINE_HEIGHT_FACTOR = 1.35f
+internal const val COMPACT_V9_MAX_TITLE_LINES = 3
+internal const val COMPACT_V9_FLOOR_MAX_TITLE_LINES = 2
 
 internal fun compactV9SizeSpec(widthDp: Float, heightDp: Float): CompactV9SizeSpec {
     val isFloor = heightDp < COMPACT_V9_FLOOR_MAX_HEIGHT_DP
@@ -371,6 +387,8 @@ internal fun compactV9Layout(
     percentTextWidthDp: Float,
     progressFraction: Float,
     hasCover: Boolean,
+    hasAuthor: Boolean = true,
+    hasTimeRemaining: Boolean = true,
 ): CompactV9Layout {
     val spec = compactV9SizeSpec(widthDp, heightDp)
     val progress = progressFraction.coerceIn(0f, 1f)
@@ -390,6 +408,7 @@ internal fun compactV9Layout(
         spec.leftPadDp
     }
     val textWidthDp = (barX - spec.textBarGapDp - textX).coerceAtLeast(0f)
+    val titleMaxLines = compactV9TitleMaxLines(spec, heightDp, hasAuthor, hasTimeRemaining)
 
     val hasPosition = totalPages > 0
     val currentText = if (hasPosition) currentPage.toString() else null
@@ -438,6 +457,7 @@ internal fun compactV9Layout(
         middleTextVisible = middleTextVisible,
         textX = textX,
         textWidthDp = textWidthDp,
+        titleMaxLines = titleMaxLines,
         barX = barX,
         barWidthDp = barWidthDp,
         barTextX = barTextX,
@@ -463,6 +483,38 @@ internal fun compactV9Layout(
         currentIsWhite = currentIsWhite,
         totalIsWhite = totalIsWhite,
     )
+}
+
+/**
+ * Maximum title lines that fit above the author/time lines inside the card:
+ *
+ * - usable height = granted height - 2dp (the 1dp outer border top/bottom);
+ * - each detail line reserves detailFontSp * 1.35dp, plus the existing
+ *   author/time gap when both are present (and the title/detail gap when at
+ *   least one detail line exists);
+ * - remaining height is divided by titleFontSp * 1.34dp;
+ * - clamped to 1..3 on typical height, 1..2 on 40dp floor boxes, and 0 when
+ *   the size class hides middle text (1x1).
+ */
+internal fun compactV9TitleMaxLines(
+    spec: CompactV9SizeSpec,
+    heightDp: Float,
+    hasAuthor: Boolean,
+    hasTimeRemaining: Boolean,
+): Int {
+    if (!spec.showsMiddleText) return 0
+    val usableHeightDp = (heightDp - 2f * COMPACT_V9_BORDER_WIDTH_DP).coerceAtLeast(0f)
+    val detailLineHeightDp = spec.detailFontSp * COMPACT_V9_DETAIL_LINE_HEIGHT_FACTOR
+    val detailLines = (if (hasAuthor) 1 else 0) + (if (hasTimeRemaining) 1 else 0)
+    val detailBlockHeightDp = detailLines * detailLineHeightDp +
+        if (hasAuthor && hasTimeRemaining) spec.authorTimeGapDp else 0f
+    val gapAboveDetailsDp = if (detailLines > 0) spec.titleAuthorGapDp else 0f
+    val titleLineHeightDp = spec.titleFontSp * COMPACT_V9_TITLE_LINE_HEIGHT_FACTOR
+    val availableForTitleDp =
+        (usableHeightDp - gapAboveDetailsDp - detailBlockHeightDp).coerceAtLeast(0f)
+    val fit = if (titleLineHeightDp <= 0f) 0 else (availableForTitleDp / titleLineHeightDp).toInt()
+    val cap = if (spec.isFloor) COMPACT_V9_FLOOR_MAX_TITLE_LINES else COMPACT_V9_MAX_TITLE_LINES
+    return fit.coerceIn(1, cap)
 }
 
 /**
