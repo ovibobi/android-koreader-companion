@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-25
+
+### Added
+- New compact 1-row "KOReader - Compact current book" widget: a v9 edge-bar design
+  with a flush right-edge progress bar, a moving percentage pill that rides the
+  fill boundary, square right corners, an uninterrupted 1 dp outer border, and
+  an opaque card background. It can be resized horizontally and vertically
+  from 1x1 up to 5x1 (with a 40 dp floor) and adapts its layout to the size
+  it is given.
+- Widget tap setting (Settings → Widget tap): choose whether tapping a
+  currently-reading widget opens KOReader directly or opens the file. The
+  choice is resolved at tap time, so it applies immediately to existing
+  widgets; opening KOReader falls back to opening the file if KOReader is not
+  installed.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added
