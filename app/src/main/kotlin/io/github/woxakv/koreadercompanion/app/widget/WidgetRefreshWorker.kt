@@ -42,6 +42,10 @@ class WidgetRefreshWorker @AssistedInject constructor(
             manager.getGlanceIds(CurrentlyReadingGlanceWidget::class.java)
                 .forEach { id -> currentlyReading.update(applicationContext, id) }
 
+            val compactCurrentlyReading = CompactCurrentlyReadingGlanceWidget(getCurrentBook)
+            manager.getGlanceIds(CompactCurrentlyReadingGlanceWidget::class.java)
+                .forEach { id -> compactCurrentlyReading.update(applicationContext, id) }
+
             val mihonCurrentlyReading = MihonCurrentlyReadingGlanceWidget(getMihonCurrentBook)
             manager.getGlanceIds(MihonCurrentlyReadingGlanceWidget::class.java)
                 .forEach { id -> mihonCurrentlyReading.update(applicationContext, id) }
