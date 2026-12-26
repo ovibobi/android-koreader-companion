@@ -52,6 +52,10 @@ class WidgetRefresher @Inject constructor(
             manager.getGlanceIds(CompactCurrentlyReadingGlanceWidget::class.java)
                 .forEach { id -> compactCurrentlyReading.update(context, id) }
 
+            val bookEdge = BookEdgeGlanceWidget(getCurrentBook)
+            manager.getGlanceIds(BookEdgeGlanceWidget::class.java)
+                .forEach { id -> bookEdge.update(context, id) }
+
             val mihonCurrentlyReading = MihonCurrentlyReadingGlanceWidget(getMihonCurrentBook)
             manager.getGlanceIds(MihonCurrentlyReadingGlanceWidget::class.java)
                 .forEach { id -> mihonCurrentlyReading.update(context, id) }
@@ -113,6 +117,7 @@ class WidgetRefresher @Inject constructor(
         private val widgetReceivers = listOf(
             CurrentlyReadingWidgetReceiver::class.java,
             CompactCurrentlyReadingWidgetReceiver::class.java,
+            BookEdgeWidgetReceiver::class.java,
             MihonCurrentlyReadingWidgetReceiver::class.java,
             StatsWidgetReceiver::class.java,
             CalendarGridGraphWidgetReceiver::class.java,
@@ -120,7 +125,7 @@ class WidgetRefresher @Inject constructor(
             AllSourcesWidgetReceiver::class.java,
         )
 
-        /** True if at least one of this app's seven widget types is placed. */
+        /** True if at least one of this app's eight widget types is placed. */
         fun hasAnyWidget(context: Context): Boolean {
             val appWidgetManager = AppWidgetManager.getInstance(context) ?: return false
             return widgetReceivers.any { receiver ->

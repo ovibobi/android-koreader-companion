@@ -1,0 +1,441 @@
+package io.github.woxakv.koreadercompanion.presentation.widget
+
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.min
+
+/**
+ * Pure layout / sizing / typography and label logic for the Book Edge widget
+ * (owner-approved Variant A mockup:
+ * `.cache/book-edge-concept/pixel-perfect/variants-a-css/variant-a.html`).
+ *
+ * The approved HTML/CSS is the visual source of truth. On the web the book is
+ * sized as `width: min(92vw, 1660px)` and `height: clamp(160px, 46vh, 420px)`
+ * inside a presentation frame; those pixel clamps are for a 1737x440 / 880x440
+ * desktop viewport, not dp for a home-screen widget cell. The proportions of
+ * every element (spine / hinge / cover panel / covers / pages / ribbon /
+ * columns / fonts) are translated directly from the CSS container-query and
+ * percentage values:
+ *
+ * - Book: 92% of the widget width, centered horizontally; height is 95% of
+ *   the widget height, capped so the book never gets chunkier than the 880x440
+ *   mock's 4:1 aspect (bookH <= bookW / 4). At 4x1 (250x72 dp) this is the
+ *   mock's ~230x57.5 dp book; at the 266x109 dp box Pixel Launcher grants on
+ *   the test emulator the book stays 4:1 and is vertically centered, matching
+ *   the transparent mock whose book is only 46vh tall inside its frame.
+ * - Left section: width = min(15.8% of book width, 106% of book height)
+ *   (the CSS clamp lower/upper pixel bounds do not apply at widget scale).
+ *   Hinge = 7.8% of the left section (min 1.5 dp), spine = remainder.
+ *   Cover-art panel = inset 5.5% top / 5.5% right / 7.5% bottom / 7% left.
+ * - Right part: hard-cover boards = 7.1% of book height, fore-edge overhang =
+ *   6.2%, board lap under the hinge = 1.1%. Pages fill the space between the
+ *   boards up to `bookRight - overhang` (straight fore-edge).
+ * - Fonts mirror `clamp(..., min(cqw, cqh), ...)` as a min of the width and
+ *   height proportional terms, with small legibility floors for Android's
+ *   serif (`Noto Serif`) at 3x1 / 40 dp floor; 2x1 uses a compact policy.
+ * - Pages layout mirrors the HTML flex row:
+ *   `page-text (flex: 1)` | `ribbon (height 45% pagesH, aspect .72)` |
+ *   `inside-progress (content-sized)`, with the same percentage paddings and
+ *   gaps. The ribbon therefore sits between the text and progress columns, as
+ *   in the approved HTML (it is not progress-positioned there: tests at 8%,
+ *   67% and 100% keep it in the same slot).
+ * - Owner follow-up (progress pass): the green page fill now starts at the top
+ *   of the page block and fills down to `progressFraction * pagesHeight`
+ *   (cream below, with the dark boundary line between), instead of the fixed
+ *   55.3% split in the original mock. The large percentage rides that fill
+ *   boundary vertically, clamped to a safe travel zone between the current
+ *   page number fixed at the top-right of the pages and the total page number
+ *   fixed at the bottom-right (the compact v9 edge-bar arrangement, moved
+ *   into the right side of the page block). The old combined "current /
+ *   total" line under the percentage is gone.
+ * - Missing author/time/pages are omitted (Mihon etc.); 2x1 (< 150 dp wide)
+ *   is a compact policy (title + percentage + ribbon, omitting author, time
+ *   and page numbers), matching the concept README's 2x1 compact table.
+ * - Empty state (`showProgress = false`) hides ribbon and progress column so
+ *   the setup message can use the full page width.
+ *
+ * All values are dp / sp; bitmap density is chosen separately in
+ * [bookEdgeBitmapSize].
+ */
+
+internal const val BOOK_EDGE_BOOK_WIDTH_FRACTION = 0.92f
+internal const val BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION = 0.95f
+/** Book width / height floor: the 880x440 mock's book is 810x202 (4:1). */
+internal const val BOOK_EDGE_MIN_BOOK_ASPECT = 4f
+internal const val BOOK_EDGE_COMPACT_MAX_WIDTH_DP = 150f
+internal const val BOOK_EDGE_TITLE_LINE_HEIGHT_FACTOR = 1.34f
+internal const val BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR = 1.35f
+internal const val BOOK_EDGE_MAX_TITLE_LINES = 2
+internal const val BOOK_EDGE_AUTHOR_TRACKING = "\u200A" // hair space ≈ letter-spacing .16em
+
+internal data class BookEdgeFonts(
+    val titleFontSp: Float,
+    val authorFontSp: Float,
+    val timeFontSp: Float,
+    val percentFontSp: Float,
+    val pagesCountFontSp: Float,
+    val compact: Boolean,
+)
+
+internal data class BookEdgeLayout(
+    val widthDp: Float,
+    val heightDp: Float,
+    val bookLeftDp: Float,
+    val bookTopDp: Float,
+    val bookWidthDp: Float,
+    val bookHeightDp: Float,
+    val leftWidthDp: Float,
+    val spineWidthDp: Float,
+    val hingeLeftDp: Float,
+    val hingeWidthDp: Float,
+    val coverPanelLeftDp: Float,
+    val coverPanelTopDp: Float,
+    val coverPanelWidthDp: Float,
+    val coverPanelHeightDp: Float,
+    val boardHeightDp: Float,
+    val overhangDp: Float,
+    val lapDp: Float,
+    val pagesLeftDp: Float,
+    val pagesTopDp: Float,
+    val pagesWidthDp: Float,
+    val pagesHeightDp: Float,
+    val pagesRightDp: Float,
+    val pagesBottomDp: Float,
+    val topCoverLeftDp: Float,
+    val topCoverWidthDp: Float,
+    val bottomCoverTopDp: Float,
+    val ribbonLeftDp: Float,
+    val ribbonTopDp: Float,
+    val ribbonWidthDp: Float,
+    val ribbonHeightDp: Float,
+    val showRibbon: Boolean,
+    val textLeftDp: Float,
+    val textTopDp: Float,
+    val textWidthDp: Float,
+    val textBlockHeightDp: Float,
+    val titleFontSp: Float,
+    val authorFontSp: Float,
+    val timeFontSp: Float,
+    val percentFontSp: Float,
+    val pagesCountFontSp: Float,
+    val titleMaxLines: Int,
+    val showAuthor: Boolean,
+    val showTime: Boolean,
+    val showCurrentPage: Boolean,
+    val showTotalPage: Boolean,
+    val showPercent: Boolean,
+    val compact: Boolean,
+    val titleNextGapDp: Float,
+    val authorTimeGapDp: Float,
+    val progressColumnLeftDp: Float,
+    val progressColumnWidthDp: Float,
+    val progressContentLeftDp: Float,
+    val progressContentWidthDp: Float,
+    val progressFraction: Float,
+    val fillBottomDp: Float,
+    val percentTopDp: Float,
+    val percentCenterDp: Float,
+    val percentSafeTopDp: Float,
+    val percentSafeBottomDp: Float,
+    val currentPageTopDp: Float,
+    val totalPageTopDp: Float,
+    val pageNumberLineHeightDp: Float,
+)
+
+/**
+ * Font sizes derived from the CSS container-query terms
+ * `min(cqw, cqh)` (width and height percentages of the pages container),
+ * with legibility floors/caps for Android sp. Geometry is independent of the
+ * progress column content width, so callers can call this first, measure the
+ * percentage / page-number strings with Paint, then call [bookEdgeLayout].
+ */
+internal fun bookEdgeFonts(widthDp: Float, heightDp: Float): BookEdgeFonts {
+    val w = widthDp.coerceAtLeast(1f)
+    val h = heightDp.coerceAtLeast(1f)
+    val bookW = w * BOOK_EDGE_BOOK_WIDTH_FRACTION
+    val bookH = min(h * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION, bookW / BOOK_EDGE_MIN_BOOK_ASPECT)
+    val leftW = min(bookW * 0.158f, bookH * 1.06f).coerceAtMost(bookW * 0.35f)
+    val hingeW = (leftW * 0.078f)
+        .coerceAtLeast(min(1.5f, leftW * 0.25f))
+        .coerceAtMost(leftW * 0.25f)
+    val pagesW = (bookW - leftW - bookH * 0.062f).coerceAtLeast(1f)
+    val pagesH = (bookH - 2f * bookH * 0.071f).coerceAtLeast(1f)
+    val compact = w < BOOK_EDGE_COMPACT_MAX_WIDTH_DP
+
+    val rawTitle = min(pagesW * 0.046f, pagesH * 0.311f)
+    val rawAuthor = min(pagesW * 0.0275f, pagesH * 0.176f)
+    val rawTime = min(pagesW * 0.0235f, pagesH * 0.150f)
+    val rawPercent = min(pagesW * 0.069f, pagesH * 0.438f)
+    val rawPagesCount = min(pagesW * 0.0335f, pagesH * 0.213f)
+
+    return BookEdgeFonts(
+        titleFontSp = maxOf(rawTitle, if (compact) 7f else 8f).coerceAtMost(24f),
+        authorFontSp = maxOf(rawAuthor, 4.4f).coerceAtMost(13f),
+        timeFontSp = maxOf(rawTime, 4.2f).coerceAtMost(11f),
+        percentFontSp = maxOf(rawPercent, if (compact) 10f else 10.5f).coerceAtMost(34f),
+        pagesCountFontSp = maxOf(rawPagesCount, 5.2f).coerceAtMost(16f),
+        compact = compact,
+    )
+}
+
+internal fun bookEdgeLayout(
+    widthDp: Float,
+    heightDp: Float,
+    hasAuthor: Boolean,
+    hasTime: Boolean,
+    hasPages: Boolean,
+    percentTextWidthDp: Float,
+    currentPageTextWidthDp: Float,
+    totalPageTextWidthDp: Float,
+    progressFraction: Float,
+    showProgress: Boolean = true,
+    fontScale: Float = 1f,
+): BookEdgeLayout {
+    val w = widthDp.coerceAtLeast(1f)
+    val h = heightDp.coerceAtLeast(1f)
+    val fonts = bookEdgeFonts(w, h)
+    // Glance Text sizes are in sp and grow with the system font scale, while
+    // layout coordinates are dp. Fold fontScale into the vertical line-box
+    // estimates so the height-derived title line clamp and vertical centring
+    // stay accurate when the user has a larger system font.
+    val scale = fontScale.coerceIn(0.5f, 3f)
+
+    val bookW = w * BOOK_EDGE_BOOK_WIDTH_FRACTION
+    val bookH = min(h * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION, bookW / BOOK_EDGE_MIN_BOOK_ASPECT)
+    val bookLeft = (w - bookW) / 2f
+    val bookTop = (h - bookH) / 2f
+
+    val leftW = min(bookW * 0.158f, bookH * 1.06f).coerceAtMost(bookW * 0.35f)
+    val hingeW = (leftW * 0.078f)
+        .coerceAtLeast(min(1.5f, leftW * 0.25f))
+        .coerceAtMost(leftW * 0.25f)
+    val spineW = (leftW - hingeW).coerceAtLeast(0f)
+    val hingeLeft = bookLeft + spineW
+
+    // Cover-art panel: `.cover-art { inset: 5.5% 5.5% 7.5% 7% }` relative to
+    // the leather-spine box (top/bottom % of spine height, left/right % of
+    // spine width).
+    val coverPanelLeft = bookLeft + spineW * 0.07f
+    val coverPanelTop = bookTop + bookH * 0.055f
+    val coverPanelWidth = (spineW * (1f - 0.07f - 0.055f)).coerceAtLeast(0f)
+    val coverPanelHeight = (bookH * (1f - 0.055f - 0.075f)).coerceAtLeast(0f)
+
+    val boardH = bookH * 0.071f
+    val overhang = bookH * 0.062f
+    val lap = bookH * 0.011f
+
+    val pagesLeft = bookLeft + leftW
+    val pagesRight = bookLeft + bookW - overhang
+    val pagesTop = bookTop + boardH
+    val pagesBottom = bookTop + bookH - boardH
+    val pagesW = (pagesRight - pagesLeft).coerceAtLeast(1f)
+    val pagesH = (pagesBottom - pagesTop).coerceAtLeast(1f)
+
+    val topCoverLeft = pagesLeft - lap
+    val topCoverWidth = (bookLeft + bookW - topCoverLeft).coerceAtLeast(1f)
+    val bottomCoverTop = bookTop + bookH - boardH
+
+    val progress = if (showProgress) progressFraction.coerceIn(0f, 1f) else 0f
+    val showPercent = showProgress
+    val showPageNumbers = showProgress && !fonts.compact && hasPages
+    val showCurrentPage = showPageNumbers
+    val showTotalPage = showPageNumbers
+    val showAuthor = !fonts.compact && hasAuthor
+    val showTime = !fonts.compact && hasTime
+
+    // Inside progress column: content-sized (measured percentage and current /
+    // total page numbers) plus 1% left / 3.2% right padding, capped at 45% of
+    // the page width so a narrow grant still leaves room for the text column.
+    val progressPadLeft = pagesW * 0.01f
+    val progressPadRight = pagesW * 0.032f
+    val pageNumberMaxWidth = if (showPageNumbers) {
+        maxOf(
+            currentPageTextWidthDp.coerceAtLeast(0f),
+            totalPageTextWidthDp.coerceAtLeast(0f),
+        )
+    } else {
+        0f
+    }
+    val progressContent = maxOf(
+        percentTextWidthDp.coerceAtLeast(0f),
+        pageNumberMaxWidth,
+    )
+    val progressColW = if (showPercent) {
+        val maxCol = (pagesW * 0.45f).coerceAtLeast(1f)
+        (progressContent + progressPadLeft + progressPadRight).coerceIn(1f, maxCol)
+    } else {
+        0f
+    }
+    val progressColLeft = pagesRight - progressColW
+    val progressContentLeft = progressColLeft + progressPadLeft
+    val progressContentWidth = (progressColW - progressPadLeft - progressPadRight).coerceAtLeast(1f)
+
+    // Ribbon: flex item between the page text and the progress column.
+    val ribbonH = pagesH * 0.45f
+    val ribbonW = ribbonH * 0.72f
+    val ribbonMarginLeft = pagesW * 0.012f
+    val ribbonMarginRight = pagesW * 0.024f
+    val ribbonBottomGap = pagesW * 0.012f
+    val ribbonRight = progressColLeft - if (showPercent) ribbonMarginRight else 0f
+    val ribbonLeft = if (showProgress) ribbonRight - ribbonW else 0f
+    val ribbonBottom = pagesBottom - ribbonBottomGap
+    val ribbonTop = ribbonBottom - ribbonH
+
+    val pageTextBoxWidth = (if (showProgress) {
+        pagesW - ribbonMarginLeft - ribbonW - ribbonMarginRight - progressColW
+    } else {
+        pagesW
+    }).coerceAtLeast(1f)
+    val textPadLeft = pageTextBoxWidth * 0.065f
+    val textPadRight = pageTextBoxWidth * 0.02f
+    val textLeft = pagesLeft + textPadLeft
+    val textWidth = (pageTextBoxWidth - textPadLeft - textPadRight).coerceAtLeast(1f)
+
+    val titleLineH = fonts.titleFontSp * BOOK_EDGE_TITLE_LINE_HEIGHT_FACTOR * scale
+    val authorLineH = fonts.authorFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR * scale
+    val authorPadTop = pagesH * 0.007f
+    val authorBoxH = authorLineH + authorPadTop
+    val timeLineH = fonts.timeFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR * scale
+    val lineGap = (pagesH * 0.013f).coerceIn(1f, 8f)
+    val gapAfterTitle = if (showAuthor || showTime) lineGap else 0f
+    val gapAfterAuthor = if (showAuthor && showTime) lineGap else 0f
+    val detailsH = (if (showAuthor) authorBoxH else 0f) +
+        gapAfterTitle +
+        gapAfterAuthor +
+        (if (showTime) timeLineH else 0f)
+    val fitLines = if (titleLineH <= 0f) {
+        1
+    } else {
+        floor(((pagesH - detailsH).coerceAtLeast(0f)) / titleLineH).toInt()
+    }
+    val titleMaxLines = fitLines.coerceIn(1, BOOK_EDGE_MAX_TITLE_LINES)
+    val textBlockH = titleMaxLines * titleLineH + detailsH
+    val textTop = pagesTop + ((pagesH - textBlockH) / 2f).coerceAtLeast(0f)
+
+    // Owner follow-up: green fill grows from the top of the pages with
+    // progress; the percentage rides the fill boundary vertically between the
+    // fixed current-page (top-right) and total-page (bottom-right) labels.
+    val fillBottom = pagesTop + pagesH * progress
+    val pctLineH = fonts.percentFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR * scale
+    val numberLineH = fonts.pagesCountFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR * scale
+    val cornerPad = (pagesH * 0.03f).coerceIn(0.8f, 5f)
+    val safeGap = (pagesH * 0.012f).coerceIn(0.5f, 2.5f)
+    val currentPageTop = pagesTop + cornerPad
+    val totalPageTop = (pagesBottom - cornerPad - numberLineH).coerceAtLeast(currentPageTop)
+    val safeTop = pagesTop + cornerPad +
+        (if (showCurrentPage) numberLineH + safeGap else 0f) +
+        pctLineH / 2f
+    val safeBottomRaw = pagesBottom - cornerPad -
+        (if (showTotalPage) numberLineH + safeGap else 0f) -
+        pctLineH / 2f
+    val safeBottom = safeBottomRaw.coerceAtLeast(safeTop)
+    val percentCenter = if (showPercent) {
+        fillBottom.coerceIn(safeTop, safeBottom)
+    } else {
+        pagesTop + pagesH / 2f
+    }
+    val percentTop = if (showPercent) {
+        (percentCenter - pctLineH / 2f).coerceIn(pagesTop, (pagesBottom - pctLineH).coerceAtLeast(pagesTop))
+    } else {
+        pagesTop + ((pagesH - pctLineH) / 2f).coerceAtLeast(0f)
+    }
+
+    return BookEdgeLayout(
+        widthDp = w,
+        heightDp = h,
+        bookLeftDp = bookLeft,
+        bookTopDp = bookTop,
+        bookWidthDp = bookW,
+        bookHeightDp = bookH,
+        leftWidthDp = leftW,
+        spineWidthDp = spineW,
+        hingeLeftDp = hingeLeft,
+        hingeWidthDp = hingeW,
+        coverPanelLeftDp = coverPanelLeft,
+        coverPanelTopDp = coverPanelTop,
+        coverPanelWidthDp = coverPanelWidth,
+        coverPanelHeightDp = coverPanelHeight,
+        boardHeightDp = boardH,
+        overhangDp = overhang,
+        lapDp = lap,
+        pagesLeftDp = pagesLeft,
+        pagesTopDp = pagesTop,
+        pagesWidthDp = pagesW,
+        pagesHeightDp = pagesH,
+        pagesRightDp = pagesRight,
+        pagesBottomDp = pagesBottom,
+        topCoverLeftDp = topCoverLeft,
+        topCoverWidthDp = topCoverWidth,
+        bottomCoverTopDp = bottomCoverTop,
+        ribbonLeftDp = ribbonLeft,
+        ribbonTopDp = ribbonTop,
+        ribbonWidthDp = ribbonW,
+        ribbonHeightDp = ribbonH,
+        showRibbon = showProgress,
+        textLeftDp = textLeft,
+        textTopDp = textTop,
+        textWidthDp = textWidth,
+        textBlockHeightDp = textBlockH,
+        titleFontSp = fonts.titleFontSp,
+        authorFontSp = fonts.authorFontSp,
+        timeFontSp = fonts.timeFontSp,
+        percentFontSp = fonts.percentFontSp,
+        pagesCountFontSp = fonts.pagesCountFontSp,
+        titleMaxLines = titleMaxLines,
+        showAuthor = showAuthor,
+        showTime = showTime,
+        showCurrentPage = showCurrentPage,
+        showTotalPage = showTotalPage,
+        showPercent = showPercent,
+        compact = fonts.compact,
+        titleNextGapDp = gapAfterTitle,
+        authorTimeGapDp = gapAfterAuthor,
+        progressColumnLeftDp = progressColLeft,
+        progressColumnWidthDp = progressColW,
+        progressContentLeftDp = progressContentLeft,
+        progressContentWidthDp = progressContentWidth,
+        progressFraction = progress,
+        fillBottomDp = fillBottom,
+        percentTopDp = percentTop,
+        percentCenterDp = percentCenter,
+        percentSafeTopDp = safeTop,
+        percentSafeBottomDp = safeBottom,
+        currentPageTopDp = currentPageTop,
+        totalPageTopDp = totalPageTop,
+        pageNumberLineHeightDp = numberLineH,
+    )
+}
+
+/** "67% Read" -> "67%" (CurrentBookUiMapper already rounds the percentage). */
+internal fun bookEdgePercentLabel(percentLabel: String): String =
+    percentLabel.trim().removeSuffix(" Read").trim()
+
+/** "7h 33m remaining" -> "7h 33m left"; blank/null -> null. */
+internal fun bookEdgeTimeLabel(timeRemainingLabel: String?): String? =
+    timeRemainingLabel?.trim()?.takeIf { it.isNotEmpty() }?.let(::compactTimeRemainingLabel)
+
+/**
+ * Author rendered as tracked caps: the mock uses `text-transform: uppercase`
+ * and `letter-spacing: .16em`. Glance TextStyle has no letter-spacing, so the
+ * tracking is approximated with U+200A hair spaces between letters (spaces
+ * between words stay ordinary spaces).
+ */
+internal fun bookEdgeAuthorLabel(author: String?): String? {
+    val trimmed = author?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val upper = trimmed.uppercase(Locale.ROOT)
+    return buildString {
+        upper.forEachIndexed { index, c ->
+            append(c)
+            if (c != ' ' && index < upper.lastIndex && upper[index + 1] != ' ') {
+                append(BOOK_EDGE_AUTHOR_TRACKING)
+            }
+        }
+    }
+}
+
+/**
+ * Single page number ("412" or "615") shown in the top-right / bottom-right
+ * corners; null when the book has no page count (unknown total).
+ */
+internal fun bookEdgePageNumberLabel(page: Int, totalPages: Int): String? =
+    if (totalPages > 0) page.coerceAtLeast(0).toString() else null

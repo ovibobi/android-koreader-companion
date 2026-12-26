@@ -1,0 +1,259 @@
+package io.github.woxakv.koreadercompanion.presentation.widget
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BookEdgeRendererTest {
+
+    private fun layout(
+        widthDp: Float = 250f,
+        heightDp: Float = 72f,
+        hasAuthor: Boolean = true,
+        hasTime: Boolean = true,
+        hasPages: Boolean = true,
+        progressFraction: Float = 0.67f,
+        showProgress: Boolean = true,
+    ): BookEdgeLayout = bookEdgeLayout(
+        widthDp = widthDp,
+        heightDp = heightDp,
+        hasAuthor = hasAuthor,
+        hasTime = hasTime,
+        hasPages = hasPages,
+        percentTextWidthDp = 16f,
+        currentPageTextWidthDp = 12f,
+        totalPageTextWidthDp = 12f,
+        progressFraction = progressFraction,
+        showProgress = showProgress,
+    )
+
+    private fun pixel(bitmap: Bitmap, layout: BookEdgeLayout, xDp: Float, yDp: Float): Int {
+        val x = (xDp * bitmap.width / layout.widthDp).toInt().coerceIn(0, bitmap.width - 1)
+        val y = (yDp * bitmap.height / layout.heightDp).toInt().coerceIn(0, bitmap.height - 1)
+        return bitmap.getPixel(x, y)
+    }
+
+    @Test
+    fun `bitmap size stays within binder-safe caps for every size and tall grants`() {
+        val cases = listOf(
+            Triple(72f, 72f, 3f),
+            Triple(110f, 72f, 2.625f),
+            Triple(180f, 72f, 2.625f),
+            Triple(250f, 72f, 2.625f),
+            Triple(266f, 109f, 2.625f),
+            Triple(250f, 40f, 2.625f),
+            Triple(500f, 72f, 2.625f),
+            Triple(500f, 300f, 4f),
+        )
+        cases.forEach { (widthDp, heightDp, density) ->
+            val size = bookEdgeBitmapSize(widthDp, heightDp, density)
+            val label = "${widthDp}x${heightDp}@${density}x"
+            assertTrue(label, size.widthPx in 1..BOOK_EDGE_MAX_BITMAP_DIMENSION_PX)
+            assertTrue(label, size.heightPx in 1..BOOK_EDGE_MAX_BITMAP_DIMENSION_PX)
+            assertTrue(label, size.widthPx * size.heightPx <= BOOK_EDGE_MAX_BITMAP_PIXELS)
+        }
+        // Small raw size is kept at native density.
+        val small = bookEdgeBitmapSize(250f, 72f, 1f)
+        assertEquals(250, small.widthPx)
+        assertEquals(72, small.heightPx)
+        assertEquals(1f, small.scale, 0.001f)
+    }
+
+    @Test
+    fun `transparent outside the silhouette and opaque book materials inside`() {
+        val l = layout()
+        val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+
+        // Corners and the area around the book are fully transparent.
+        assertEquals(0, Color.alpha(pixel(bitmap, l, 0.5f, 0.5f)))
+        assertEquals(0, Color.alpha(pixel(bitmap, l, 249f, 71f)))
+        assertEquals(0, Color.alpha(pixel(bitmap, l, 249f, 36f)))
+
+        // Spine leather strip above the cover-art panel (dark green).
+        val leather = pixel(bitmap, l, l.bookLeftDp + l.spineWidthDp * 0.5f, l.bookTopDp + l.bookHeightDp * 0.02f)
+        assertEquals(0xFF, Color.alpha(leather))
+        assertTrue("leather should be dark green", Color.green(leather) >= Color.blue(leather))
+
+        // Cover panel is opaque (fallback leather + gold icon) and the pages
+        // interior is opaque.
+        val panel = pixel(
+            bitmap,
+            l,
+            l.coverPanelLeftDp + l.coverPanelWidthDp * 0.5f,
+            l.coverPanelTopDp + l.coverPanelHeightDp * 0.55f,
+        )
+        assertEquals(0xFF, Color.alpha(panel))
+        val pages = pixel(bitmap, l, l.pagesLeftDp + l.pagesWidthDp * 0.3f, l.pagesTopDp + l.pagesHeightDp * 0.8f)
+        assertEquals(0xFF, Color.alpha(pages))
+
+        // Top cover board is opaque and overhangs past the straight page edge,
+        // while the mid-height area under the overhang stays transparent.
+        val overhangX = l.pagesRightDp + l.overhangDp * 0.5f
+        val board = pixel(bitmap, l, overhangX, l.bookTopDp + l.boardHeightDp * 0.5f)
+        assertEquals(0xFF, Color.alpha(board))
+        val underOverhang = pixel(bitmap, l, overhangX, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        assertEquals(0, Color.alpha(underOverhang))
+
+        // Straight right page edge: opaque just inside, transparent just outside
+        // at mid-height.
+        val insideEdge = pixel(bitmap, l, l.pagesRightDp - 1.5f, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        assertEquals(0xFF, Color.alpha(insideEdge))
+        val outsideEdge = pixel(bitmap, l, l.pagesRightDp + 1f, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        assertEquals(0, Color.alpha(outsideEdge))
+    }
+
+    @Test
+    fun `pages green fill follows progress with cream below the fill boundary`() {
+        val l = layout()
+        val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+        val x = l.pagesLeftDp + l.pagesWidthDp * 0.3f
+        val upper = pixel(bitmap, l, x, l.pagesTopDp + l.pagesHeightDp * 0.25f)
+        val lower = pixel(bitmap, l, x, l.pagesTopDp + l.pagesHeightDp * 0.82f)
+
+        // At 67% the green fill covers the top 67% of the pages: 25% is olive
+        // green (G dominant), 82% is cream (bright warm).
+        assertTrue("upper green", Color.green(upper) > Color.red(upper))
+        assertTrue("lower cream", Color.red(lower) > Color.blue(lower))
+        assertTrue("cream is brighter", Color.red(lower) > Color.red(upper) + 40)
+        assertTrue(Color.green(lower) > Color.green(upper) + 20)
+    }
+
+    @Test
+    fun `green fill height changes with the completion percentage`() {
+        val low = layout(progressFraction = 0.25f)
+        val high = layout(progressFraction = 0.75f)
+        val lowBitmap = renderBookEdgeBackground(low, density = 2f, cover = null)
+        val highBitmap = renderBookEdgeBackground(high, density = 2f, cover = null)
+        val x = low.pagesLeftDp + low.pagesWidthDp * 0.3f
+        // 40% down the pages: below the 25% fill -> cream; inside the 75% fill -> green.
+        val probeY = low.pagesTopDp + low.pagesHeightDp * 0.40f
+        val lowPixel = pixel(lowBitmap, low, x, probeY)
+        val highPixel = pixel(highBitmap, high, x, probeY)
+        assertTrue("25% fill: 40% down should be cream", Color.red(lowPixel) > Color.green(lowPixel))
+        assertTrue("75% fill: 40% down should be green", Color.green(highPixel) > Color.red(highPixel))
+
+        // 0% is all cream; 100% is all green.
+        val zero = layout(progressFraction = 0f)
+        val full = layout(progressFraction = 1f)
+        val zeroBitmap = renderBookEdgeBackground(zero, density = 2f, cover = null)
+        val fullBitmap = renderBookEdgeBackground(full, density = 2f, cover = null)
+        val topY = zero.pagesTopDp + zero.pagesHeightDp * 0.20f
+        val zeroPixel = pixel(zeroBitmap, zero, x, topY)
+        val fullPixel = pixel(fullBitmap, full, x, topY)
+        assertTrue("0% fill top should be cream", Color.red(zeroPixel) > Color.green(zeroPixel))
+        assertTrue("100% fill top should be green", Color.green(fullPixel) > Color.red(fullPixel))
+    }
+
+    @Test
+    fun `cover art is cropped into the rounded-left panel and stays out of the leather`() {
+        val l = layout()
+        val cover = Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888)
+        cover.eraseColor(Color.MAGENTA)
+        val bitmap = renderBookEdgeBackground(l, density = 2f, cover = cover)
+
+        val panelCenter = pixel(
+            bitmap,
+            l,
+            l.coverPanelLeftDp + l.coverPanelWidthDp * 0.55f,
+            l.coverPanelTopDp + l.coverPanelHeightDp * 0.5f,
+        )
+        assertEquals(0xFF, Color.alpha(panelCenter))
+        assertTrue("cover art should be visible", Color.red(panelCenter) > 180 && Color.blue(panelCenter) > 150)
+        assertTrue("cover art magenta", Color.green(panelCenter) < 120)
+
+        // Just above the panel inset is still leather, not cover art.
+        val leather = pixel(
+            bitmap,
+            l,
+            l.coverPanelLeftDp + l.coverPanelWidthDp * 0.5f,
+            l.bookTopDp + l.coverPanelTopDp.minus(l.bookTopDp) * 0.35f,
+        )
+        assertTrue("above panel not magenta", !(Color.red(leather) > 180 && Color.blue(leather) > 150))
+    }
+
+    @Test
+    fun `coverless fallback keeps leather spine and draws the gold embossed open-book icon`() {
+        val l = layout()
+        val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+
+        // Scan the inset panel for warm gold icon pixels (R > G > B, bright).
+        var goldPixels = 0
+        val left = l.coverPanelLeftDp
+        val top = l.coverPanelTopDp
+        val right = left + l.coverPanelWidthDp
+        val bottom = top + l.coverPanelHeightDp
+        var y = top
+        while (y < bottom) {
+            var x = left
+            while (x < right) {
+                val c = pixel(bitmap, l, x, y)
+                if (Color.alpha(c) == 0xFF && Color.red(c) > 150 && Color.red(c) > Color.green(c) + 15 && Color.green(c) > Color.blue(c) + 20) {
+                    goldPixels++
+                }
+                x += 0.25f
+            }
+            y += 0.25f
+        }
+        assertTrue("expected gold embossed icon pixels, found $goldPixels", goldPixels > 20)
+    }
+
+    @Test
+    fun `ribbon renders dark green at the approved between-columns position and is hidden in empty state`() {
+        val normal = layout()
+        val empty = layout(hasAuthor = false, hasTime = false, hasPages = false, showProgress = false)
+        val normalBitmap = renderBookEdgeBackground(normal, density = 2f, cover = null)
+        val emptyBitmap = renderBookEdgeBackground(empty, density = 2f, cover = null)
+
+        val rx = normal.ribbonLeftDp + normal.ribbonWidthDp * 0.5f
+        val ry = normal.ribbonTopDp + normal.ribbonHeightDp * 0.25f
+        val ribbon = pixel(normalBitmap, normal, rx, ry)
+        assertEquals(0xFF, Color.alpha(ribbon))
+        val ribbonBrightness = Color.red(ribbon) + Color.green(ribbon) + Color.blue(ribbon)
+        assertTrue("ribbon should be dark green, was $ribbonBrightness", ribbonBrightness < 220)
+        assertTrue("ribbon green-ish", Color.green(ribbon) >= Color.blue(ribbon))
+
+        // Same coordinate in the empty-state render is page material, not ribbon.
+        val emptyPixel = pixel(emptyBitmap, normal, rx, ry)
+        val emptyBrightness = Color.red(emptyPixel) + Color.green(emptyPixel) + Color.blue(emptyPixel)
+        assertTrue("empty state should show pages at ribbon position, was $emptyBrightness", emptyBrightness > 320)
+    }
+
+    @Test
+    fun `all target sizes render an opaque book on a transparent bitmap`() {
+        listOf(
+            Triple(110f, 72f, 2.625f),
+            Triple(180f, 72f, 2.625f),
+            Triple(266f, 109f, 2.625f),
+            Triple(250f, 40f, 2.625f),
+            Triple(500f, 72f, 2.625f),
+        ).forEach { (w, h, density) ->
+            val l = layout(widthDp = w, heightDp = h)
+            val bitmap = renderBookEdgeBackground(l, density = density, cover = null)
+            val label = "${w}x$h"
+            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, 0.5f, 0.5f)))
+            val center = pixel(
+                bitmap,
+                l,
+                l.pagesLeftDp + l.pagesWidthDp * 0.4f,
+                l.pagesTopDp + l.pagesHeightDp * 0.6f,
+            )
+            assertEquals(label, 0xFF, Color.alpha(center))
+            val spine = pixel(bitmap, l, l.bookLeftDp + l.spineWidthDp * 0.5f, l.bookTopDp + l.bookHeightDp * 0.5f)
+            assertEquals(label, 0xFF, Color.alpha(spine))
+            val coverArt = pixel(
+                bitmap,
+                l,
+                l.coverPanelLeftDp + l.coverPanelWidthDp * 0.5f,
+                l.coverPanelTopDp + l.coverPanelHeightDp * 0.5f,
+            )
+            assertEquals(label, 0xFF, Color.alpha(coverArt))
+        }
+    }
+}
