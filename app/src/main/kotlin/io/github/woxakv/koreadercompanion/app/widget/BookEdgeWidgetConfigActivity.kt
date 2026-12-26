@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.woxakv.koreadercompanion.designsystem.components.FilterChipRow
@@ -38,6 +44,8 @@ import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeModeUseCase
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val TAG = "BookEdgeWidgetConfig"
 
 /**
  * Extracts the launcher-assigned appWidgetId from the configuration Intent.
@@ -99,8 +107,7 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
                     initialValue = null,
                     key1 = appWidgetId,
                 ) {
-                    value = runCatching { getBookEdgeResizeMode(appWidgetId) }
-                        .getOrDefault(BookEdgeResizeMode.DEFAULT)
+                    value = readStoredMode(appWidgetId)
                 }
                 loadedMode?.let { initialMode ->
                     BookEdgeWidgetConfigScreen(
@@ -118,18 +125,37 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
 
     private fun saveAndFinish(appWidgetId: Int, mode: BookEdgeResizeMode) {
         lifecycleScope.launch {
-            runCatching { setBookEdgeResizeMode(appWidgetId, mode) }
-            if (isWidgetBound(appWidgetId)) {
-                // Reconfigure of an existing instance: update it right away so
-                // the launcher shows the new mode without waiting for the
-                // scheduled refresh. On first add the widget is added after
-                // RESULT_OK and its onUpdate reads the saved preference.
+            val glanceId = runCatching {
+                GlanceAppWidgetManager(applicationContext).getGlanceIdBy(appWidgetId)
+            }.getOrNull()
+            // Persist in both places: Glance's per-GlanceId Preferences state
+            // is what the widget content reads first while rendering this exact
+            // instance, and the DataStore key by appWidgetId is the durable
+            // fallback/legacy lookup.
+            val dataStoreSaved = runCatching {
+                setBookEdgeResizeMode(appWidgetId, mode)
+            }.onFailure { Log.w(TAG, "Failed to save Book Edge mode to DataStore", it) }.isSuccess
+            val stateSaved = if (glanceId != null) {
                 runCatching {
-                    val manager = GlanceAppWidgetManager(applicationContext)
-                    val glanceId = manager.getGlanceIdBy(appWidgetId)
+                    updateAppWidgetState(applicationContext, glanceId) { prefs ->
+                        prefs[stringPreferencesKey(BookEdgeResizeMode.STATE_KEY)] = mode.name
+                    }
+                }.onFailure { Log.w(TAG, "Failed to save Book Edge mode in Glance state", it) }.isSuccess
+            } else {
+                false
+            }
+            if (!dataStoreSaved && !stateSaved) {
+                Log.e(TAG, "Book Edge resize mode was not saved anywhere (id=$appWidgetId, mode=$mode)")
+            }
+            if (glanceId != null && isWidgetBound(appWidgetId)) {
+                // Reconfigure of an existing instance (or launchers that bind
+                // before/while showing the config Activity): update it right
+                // away so the launcher shows the new mode without waiting for
+                // the scheduled refresh.
+                runCatching {
                     BookEdgeGlanceWidget(getCurrentBook, getBookEdgeResizeMode)
                         .update(applicationContext, glanceId)
-                }
+                }.onFailure { Log.w(TAG, "Failed to update Book Edge widget immediately", it) }
             }
             widgetRefreshScheduler.requestImmediateRefresh()
             setResult(RESULT_OK, bookEdgeConfigResultIntent(appWidgetId))
@@ -137,11 +163,29 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun readStoredMode(appWidgetId: Int): BookEdgeResizeMode {
+        val glanceId = runCatching {
+            GlanceAppWidgetManager(applicationContext).getGlanceIdBy(appWidgetId)
+        }.getOrNull()
+        if (glanceId != null) {
+            val glanceValue = runCatching {
+                getAppWidgetState<Preferences>(
+                    applicationContext,
+                    PreferencesGlanceStateDefinition,
+                    glanceId,
+                )[stringPreferencesKey(BookEdgeResizeMode.STATE_KEY)]
+            }.getOrNull()
+            if (glanceValue != null) return BookEdgeResizeMode.fromStoredValue(glanceValue)
+        }
+        return runCatching { getBookEdgeResizeMode(appWidgetId) }
+            .getOrDefault(BookEdgeResizeMode.DEFAULT)
+    }
+
     private fun isWidgetBound(appWidgetId: Int): Boolean = runCatching {
         val manager = AppWidgetManager.getInstance(applicationContext)
         manager.getAppWidgetIds(
             ComponentName(applicationContext, BookEdgeWidgetReceiver::class.java),
-        ).contains(appWidgetId)
+        ).contains(appWidgetId) || manager.getAppWidgetInfo(appWidgetId) != null
     }.getOrDefault(false)
 }
 

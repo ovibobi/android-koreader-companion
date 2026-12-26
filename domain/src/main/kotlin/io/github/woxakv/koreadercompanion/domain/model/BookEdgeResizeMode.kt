@@ -22,7 +22,18 @@ enum class BookEdgeResizeMode {
     ;
 
     companion object {
+        /**
+         * Key used in Glance's per-widget Preferences state (and mirrored in
+         * the app DataStore keyed by appWidgetId) so the mode is stored for
+         * the exact widget instance being rendered.
+         */
+        const val STATE_KEY = "book_edge_resize_mode"
+
         /** Preserves the pre-setting behaviour for unconfigured widgets. */
         val DEFAULT = KEEP_ASPECT_RATIO
+
+        /** Parses a stored enum name, falling back to [DEFAULT] when invalid. */
+        fun fromStoredValue(value: String?): BookEdgeResizeMode =
+            runCatching { value?.let(::valueOf) }.getOrNull() ?: DEFAULT
     }
 }

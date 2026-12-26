@@ -25,8 +25,7 @@ class BookEdgeResizeSettingsLocalDataSource @Inject constructor(
     suspend fun getResizeMode(appWidgetId: Int): BookEdgeResizeMode {
         if (appWidgetId <= 0) return BookEdgeResizeMode.DEFAULT
         val stored = dataStore.data.first()[keyFor(appWidgetId)] ?: return BookEdgeResizeMode.DEFAULT
-        return runCatching { BookEdgeResizeMode.valueOf(stored) }
-            .getOrDefault(BookEdgeResizeMode.DEFAULT)
+        return BookEdgeResizeMode.fromStoredValue(stored)
     }
 
     suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) {

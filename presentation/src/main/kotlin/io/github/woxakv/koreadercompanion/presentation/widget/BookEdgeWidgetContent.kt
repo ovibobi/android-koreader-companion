@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -16,6 +18,7 @@ import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.color.ColorProvider
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -91,9 +94,20 @@ fun BookEdgeWidgetContent(
     val density = context.resources.displayMetrics.density
     val fontScale = context.resources.configuration.fontScale
     val scaledDensity = density * fontScale
+    // Prefer Glance's per-widget Preferences state: it is keyed by the exact
+    // GlanceId currently being rendered, so an OEM launcher that binds the
+    // widget before/after the config Activity or a GlanceId/appWidgetId
+    // mismatch can never lose the selected mode. The DataStore value passed
+    // in as `resizeMode` remains the fallback (and covers legacy instances
+    // that have no Glance state key yet).
+    val glanceState = currentState<Preferences>()
+    val effectiveResizeMode = remember(resizeMode, glanceState) {
+        val stored = glanceState[stringPreferencesKey(BookEdgeResizeMode.STATE_KEY)]
+        if (stored != null) BookEdgeResizeMode.fromStoredValue(stored) else resizeMode
+    }
 
     if (book == null) {
-        val layout = remember(widthDp, heightDp, fontScale, resizeMode) {
+        val layout = remember(widthDp, heightDp, fontScale, effectiveResizeMode) {
             bookEdgeLayout(
                 widthDp = widthDp,
                 heightDp = heightDp,
@@ -106,7 +120,7 @@ fun BookEdgeWidgetContent(
                 progressFraction = 0f,
                 showProgress = false,
                 fontScale = fontScale,
-                resizeMode = resizeMode,
+                resizeMode = effectiveResizeMode,
             )
         }
         val background = remember(layout, density) {
@@ -139,8 +153,8 @@ fun BookEdgeWidgetContent(
         return
     }
 
-    val fonts = remember(widthDp, heightDp, resizeMode) {
-        bookEdgeFonts(widthDp, heightDp, resizeMode)
+    val fonts = remember(widthDp, heightDp, effectiveResizeMode) {
+        bookEdgeFonts(widthDp, heightDp, effectiveResizeMode)
     }
     val percentText = remember(book.percentLabel) { bookEdgePercentLabel(book.percentLabel) }
     val timeLabel = remember(book.timeRemainingLabel) { bookEdgeTimeLabel(book.timeRemainingLabel) }
@@ -176,7 +190,7 @@ fun BookEdgeWidgetContent(
         totalPageTextWidthDp,
         book.progressFraction,
         fontScale,
-        resizeMode,
+        effectiveResizeMode,
     ) {
         bookEdgeLayout(
             widthDp = widthDp,
@@ -189,7 +203,7 @@ fun BookEdgeWidgetContent(
             totalPageTextWidthDp = totalPageTextWidthDp,
             progressFraction = book.progressFraction,
             fontScale = fontScale,
-            resizeMode = resizeMode,
+            resizeMode = effectiveResizeMode,
         )
     }
     val background = remember(layout, density, book.coverBitmap) {
