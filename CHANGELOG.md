@@ -3,6 +3,28 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.0] - 2026-12-26
+
+### Added
+- Per-widget resize mode configuration for the "KOReader - Book edge" widget:
+  each Book Edge widget now has its own configuration screen, launched when
+  the widget is added and reopenable from the launcher's widget settings
+  where supported (`widgetFeatures="reconfigurable"`). Choose between:
+  - **Keep aspect ratio** (default): the whole book scales with the widget
+    and keeps its shape, the previous behaviour.
+  - **Width only**: resizing changes only the width; the book height (fixed to
+    the 4x1 / 72 dp reference), cover art and spine panel, boards, ribbon and
+    all text sizes stay the same while the pages and text area flex wider.
+    Taller widget cells keep that baseline vertically centred, and heights
+    below 72 dp (down to the 40 dp floor) scale it down uniformly so nothing
+    overflows.
+- The resize mode is saved per widget instance, so two Book Edge widgets can
+  use different modes independently. Cancel leaves an unconfigured first-add
+  widget unplaced and keeps an existing widget's mode; Save stores the choice
+  and refreshes that widget. The setting lives only on the Book Edge widget
+  configuration screen (no app-wide Settings toggle) and other widgets are
+  unchanged.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added
