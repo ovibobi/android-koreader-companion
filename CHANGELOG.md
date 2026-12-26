@@ -3,6 +3,34 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.0] - 2026-12-26
+
+### Added
+- New separate colour **"KOReader - Book edge"** widget (approved Variant A):
+  the current KOReader book shown as a book seen from the edge on a
+  transparent background, so the launcher wallpaper shows around the book
+  silhouette. A rounded-left dark-green leather spine holds an inset
+  cover-art panel with the real cover art (or the leather spine with a gold
+  embossed open-book icon when the book has no cover), followed by a gold
+  hinge strip, hard-cover top/bottom boards with cream-sage lips, a straight
+  page block with fine page rules, and a dark-green V-notch ribbon bookmark
+  between the text and progress columns.
+- The Book Edge pages fill green from the top according to reading progress
+  (cream below, with the mock boundary line). Title (up to two lines),
+  tracked-caps author and time left (`7h 33m left`) are printed on the pages
+  as native Glance serif text, while a large serif percentage rides the fill
+  boundary vertically between the current page number fixed top-right and the
+  total page number fixed bottom-right. Missing author/time/page data are
+  omitted gracefully, long titles wrap/ellipsize, and the no-book state shows
+  the setup message on the coverless book.
+- Book Edge sizing/behaviour: default placement 4x1 (~250 dp), resizable
+  horizontally and vertically from 2x1 up to 500 dp wide with a 40 dp height
+  floor and a compact policy below 150 dp width; transparent binder-safe
+  Canvas bitmap (max 480 px/side) with all text native; reuses the existing
+  widget tap trampoline/setting and WidgetRefresher/live refresh; manifest
+  receiver, strings, generated preview and README widget count updated.
+  Existing widgets are untouched.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
