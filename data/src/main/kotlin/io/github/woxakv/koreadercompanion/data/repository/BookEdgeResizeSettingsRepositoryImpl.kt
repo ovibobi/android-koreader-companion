@@ -14,4 +14,10 @@ class BookEdgeResizeSettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) =
         localDataSource.setResizeMode(appWidgetId, mode)
+
+    override suspend fun getResizeBaselineWidth(appWidgetId: Int): Float? =
+        localDataSource.getResizeBaselineWidth(appWidgetId)
+
+    override suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?) =
+        localDataSource.setResizeBaselineWidth(appWidgetId, widthDp)
 }

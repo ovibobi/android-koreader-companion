@@ -7,11 +7,13 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeModeUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeBaselineUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMergedDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMihonCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetReadingStatsSummaryUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetStatsSourceFilterUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeBaselineUseCase
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -36,6 +38,8 @@ class WidgetRefresher @Inject constructor(
     private val getStatsSourceFilter: GetStatsSourceFilterUseCase,
     private val getMihonCurrentBook: GetMihonCurrentBookUseCase,
     private val getBookEdgeResizeMode: GetBookEdgeResizeModeUseCase,
+    private val getBookEdgeResizeBaseline: GetBookEdgeResizeBaselineUseCase,
+    private val setBookEdgeResizeBaseline: SetBookEdgeResizeBaselineUseCase,
 ) {
 
     suspend fun refreshAllWidgets() {
@@ -54,7 +58,12 @@ class WidgetRefresher @Inject constructor(
             manager.getGlanceIds(CompactCurrentlyReadingGlanceWidget::class.java)
                 .forEach { id -> compactCurrentlyReading.update(context, id) }
 
-            val bookEdge = BookEdgeGlanceWidget(getCurrentBook, getBookEdgeResizeMode)
+            val bookEdge = BookEdgeGlanceWidget(
+                getCurrentBook,
+                getBookEdgeResizeMode,
+                getBookEdgeResizeBaseline,
+                setBookEdgeResizeBaseline,
+            )
             manager.getGlanceIds(BookEdgeGlanceWidget::class.java)
                 .forEach { id -> bookEdge.update(context, id) }
 

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
 
@@ -69,5 +70,42 @@ class BookEdgeResizeSettingsLocalDataSourceTest {
         dataSource.setResizeMode(-3, BookEdgeResizeMode.WIDTH_ONLY)
         assertEquals(BookEdgeResizeMode.KEEP_ASPECT_RATIO, dataSource.getResizeMode(0))
         assertEquals(BookEdgeResizeMode.KEEP_ASPECT_RATIO, dataSource.getResizeMode(-3))
+    }
+
+    @Test
+    fun `baseline width round-trips per widget and clears with null`() = runTest {
+        val dataSource = newDataSource()
+
+        assertNull(dataSource.getResizeBaselineWidth(42))
+
+        dataSource.setResizeBaselineWidth(42, 355f)
+        dataSource.setResizeBaselineWidth(43, 172f)
+        assertEquals(355f, dataSource.getResizeBaselineWidth(42)!!, 0.001f)
+        assertEquals(172f, dataSource.getResizeBaselineWidth(43)!!, 0.001f)
+
+        dataSource.setResizeBaselineWidth(42, null)
+        assertNull(dataSource.getResizeBaselineWidth(42))
+        assertEquals(172f, dataSource.getResizeBaselineWidth(43)!!, 0.001f)
+    }
+
+    @Test
+    fun `invalid baseline widths are ignored and non-positive writes clear the key`() = runTest {
+        val dataSource = newDataSource()
+
+        dataSource.setResizeBaselineWidth(0, 250f)
+        dataSource.setResizeBaselineWidth(-1, 250f)
+        assertNull(dataSource.getResizeBaselineWidth(0))
+        assertNull(dataSource.getResizeBaselineWidth(-1))
+
+        dataSource.setResizeBaselineWidth(8, 266f)
+        dataSource.setResizeBaselineWidth(8, 0f)
+        assertNull(dataSource.getResizeBaselineWidth(8))
+
+        dataSource.setResizeBaselineWidth(8, 266f)
+        dataSource.setResizeBaselineWidth(8, Float.NaN)
+        assertNull(dataSource.getResizeBaselineWidth(8))
+
+        dataSource.setResizeBaselineWidth(8, Float.POSITIVE_INFINITY)
+        assertNull(dataSource.getResizeBaselineWidth(8))
     }
 }

@@ -57,13 +57,16 @@ import kotlin.math.min
  * - Per-instance resize mode ([BookEdgeResizeMode], saved per appWidgetId and
  *   chosen in the widget's own configuration Activity):
  *   [BookEdgeResizeMode.KEEP_ASPECT_RATIO] is the original behaviour above.
- *   [BookEdgeResizeMode.WIDTH_ONLY] fixes the vertical/base scale to the 4x1 /
- *   72 dp reference layout (book height, spine/cover panel, boards, pages
- *   height, ribbon and all font sizes), while the book width, boards, pages
- *   and text column flex with the granted widget width; the book stays
- *   centred both ways. Taller granted heights do not grow the fixed baseline;
- *   granted heights below the 72 dp reference scale the baseline down
- *   uniformly so the 40 dp floor still fits without overflow.
+ *   [BookEdgeResizeMode.WIDTH_ONLY] freezes the vertical scale, typography,
+ *   spine/cover panel, boards, pages height and ribbon to what Keep aspect
+ *   ratio produces at the instance's baseline width ([resizeBaselineWidthDp],
+ *   captured when Width only is selected or first rendered) for the current
+ *   granted cell height, while the book width, boards, pages width and text
+ *   column flex with the granted widget width; the book stays centred both
+ *   ways. At the same cell size where the baseline was captured the two modes
+ *   are identical in height and scale; when the width changes Width only keeps
+ *   that height/scale and only the width flexes. Taller/shorter cells keep the
+ *   keep-aspect height cap behaviour evaluated at the baseline width.
  *
  * All values are dp / sp; bitmap density is chosen separately in
  * [bookEdgeBitmapSize].
@@ -78,10 +81,6 @@ internal const val BOOK_EDGE_TITLE_LINE_HEIGHT_FACTOR = 1.34f
 internal const val BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR = 1.35f
 internal const val BOOK_EDGE_MAX_TITLE_LINES = 2
 internal const val BOOK_EDGE_AUTHOR_TRACKING = "\u200A" // hair space ≈ letter-spacing .16em
-/** Reference 4x1 cell the WIDTH_ONLY mode keeps its vertical/base scale fixed to. */
-internal const val BOOK_EDGE_REFERENCE_WIDTH_DP = 250f
-internal const val BOOK_EDGE_REFERENCE_HEIGHT_DP = 72f
-
 internal data class BookEdgeFonts(
     val titleFontSp: Float,
     val authorFontSp: Float,
@@ -95,6 +94,7 @@ internal data class BookEdgeLayout(
     val widthDp: Float,
     val heightDp: Float,
     val resizeMode: BookEdgeResizeMode,
+    val resizeBaselineWidthDp: Float,
     val bookLeftDp: Float,
     val bookTopDp: Float,
     val bookWidthDp: Float,
@@ -168,24 +168,15 @@ internal fun bookEdgeFonts(
     widthDp: Float,
     heightDp: Float,
     resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
+    resizeBaselineWidthDp: Float = widthDp,
 ): BookEdgeFonts {
     if (resizeMode == BookEdgeResizeMode.WIDTH_ONLY) {
-        // Fixed 4x1 / 72 dp reference typography; only a granted height below
-        // the reference shrinks the baseline uniformly so nothing clips.
-        val fit = min(1f, heightDp.coerceAtLeast(1f) / BOOK_EDGE_REFERENCE_HEIGHT_DP)
-        val reference = bookEdgeKeepAspectFonts(
-            BOOK_EDGE_REFERENCE_WIDTH_DP,
-            BOOK_EDGE_REFERENCE_HEIGHT_DP,
-        )
-        return BookEdgeFonts(
-            titleFontSp = reference.titleFontSp * fit,
-            authorFontSp = reference.authorFontSp * fit,
-            timeFontSp = reference.timeFontSp * fit,
-            percentFontSp = reference.percentFontSp * fit,
-            pagesCountFontSp = reference.pagesCountFontSp * fit,
-            // Width-only resizing must not hide/rename fields when the width
-            // crosses the compact threshold: everything but width stays put.
-            compact = false,
+        // Match Keep aspect ratio's typography at the baseline width / actual
+        // cell height so the two modes are identical at the same size where
+        // Width only was chosen; resizing width leaves these fonts fixed.
+        return bookEdgeKeepAspectFonts(
+            resizeBaselineWidthDp.coerceAtLeast(1f),
+            heightDp,
         )
     }
     return bookEdgeKeepAspectFonts(widthDp, heightDp)
@@ -241,35 +232,31 @@ internal fun bookEdgeLayout(
     showProgress: Boolean = true,
     fontScale: Float = 1f,
     resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
+    resizeBaselineWidthDp: Float = widthDp,
 ): BookEdgeLayout {
     val w = widthDp.coerceAtLeast(1f)
     val h = heightDp.coerceAtLeast(1f)
-    val fonts = bookEdgeFonts(w, h, resizeMode)
+    val baselineW = if (resizeMode == BookEdgeResizeMode.WIDTH_ONLY) {
+        resizeBaselineWidthDp.coerceAtLeast(1f)
+    } else {
+        w
+    }
+    val fonts = bookEdgeFonts(w, h, resizeMode, baselineW)
     // Glance Text sizes are in sp and grow with the system font scale, while
     // layout coordinates are dp. Fold fontScale into the vertical line-box
     // estimates so the height-derived title line clamp and vertical centring
     // stay accurate when the user has a larger system font.
     val scale = fontScale.coerceIn(0.5f, 3f)
 
+    // Vertical/base geometry is computed from Keep aspect ratio at the
+    // baseline width for the current granted height. For KEEP_ASPECT_RATIO the
+    // baseline is the actual width; for WIDTH_ONLY the baseline width is fixed
+    // and only the horizontal book/pages/text extents use actual `w`.
+    val baseBookW = baselineW * BOOK_EDGE_BOOK_WIDTH_FRACTION
+    val bookH = keepAspectBookHeight(baseBookW, h)
+    val leftW = keepAspectLeftWidth(baseBookW, bookH)
+    val hingeW = keepAspectHingeWidth(leftW)
     val bookW = w * BOOK_EDGE_BOOK_WIDTH_FRACTION
-    val bookH: Float
-    val leftW: Float
-    val hingeW: Float
-    if (resizeMode == BookEdgeResizeMode.WIDTH_ONLY) {
-        // Fixed 4x1 / 72 dp reference vertical + cover/spine scale; width flexes.
-        val fit = min(1f, h / BOOK_EDGE_REFERENCE_HEIGHT_DP)
-        val refBookW = BOOK_EDGE_REFERENCE_WIDTH_DP * BOOK_EDGE_BOOK_WIDTH_FRACTION
-        val refBookH = keepAspectBookHeight(refBookW, BOOK_EDGE_REFERENCE_HEIGHT_DP)
-        val refLeftW = keepAspectLeftWidth(refBookW, refBookH)
-        val refHingeW = keepAspectHingeWidth(refLeftW)
-        bookH = refBookH * fit
-        leftW = refLeftW * fit
-        hingeW = refHingeW * fit
-    } else {
-        bookH = keepAspectBookHeight(bookW, h)
-        leftW = keepAspectLeftWidth(bookW, bookH)
-        hingeW = keepAspectHingeWidth(leftW)
-    }
     val bookLeft = (w - bookW) / 2f
     val bookTop = (h - bookH) / 2f
 
@@ -425,6 +412,7 @@ internal fun bookEdgeLayout(
         widthDp = w,
         heightDp = h,
         resizeMode = resizeMode,
+        resizeBaselineWidthDp = baselineW,
         bookLeftDp = bookLeft,
         bookTopDp = bookTop,
         bookWidthDp = bookW,

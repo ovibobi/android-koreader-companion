@@ -17,6 +17,7 @@ import io.github.woxakv.koreadercompanion.domain.repository.VocabularyRepository
 import io.github.woxakv.koreadercompanion.domain.repository.WidgetTapSettingsRepository
 import io.github.woxakv.koreadercompanion.domain.usecase.BucketDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeModeUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeBaselineUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMergedDailyReadingStatsUseCase
@@ -44,6 +45,7 @@ import io.github.woxakv.koreadercompanion.domain.usecase.RevokeKoreaderAccessUse
 import io.github.woxakv.koreadercompanion.domain.usecase.RevokeMihonAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetStatsSourceFilterUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeModeUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeBaselineUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetVocabFilterSelectionUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetWidgetTapActionUseCase
 
@@ -217,4 +219,14 @@ object UseCaseModule {
     fun provideSetBookEdgeResizeModeUseCase(
         repository: BookEdgeResizeSettingsRepository,
     ): SetBookEdgeResizeModeUseCase = SetBookEdgeResizeModeUseCase(repository)
+
+    @Provides
+    fun provideGetBookEdgeResizeBaselineUseCase(
+        repository: BookEdgeResizeSettingsRepository,
+    ): GetBookEdgeResizeBaselineUseCase = GetBookEdgeResizeBaselineUseCase(repository)
+
+    @Provides
+    fun provideSetBookEdgeResizeBaselineUseCase(
+        repository: BookEdgeResizeSettingsRepository,
+    ): SetBookEdgeResizeBaselineUseCase = SetBookEdgeResizeBaselineUseCase(repository)
 }

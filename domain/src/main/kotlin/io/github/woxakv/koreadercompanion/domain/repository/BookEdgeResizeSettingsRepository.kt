@@ -10,4 +10,7 @@ import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 interface BookEdgeResizeSettingsRepository {
     suspend fun getResizeMode(appWidgetId: Int): BookEdgeResizeMode
     suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode)
+    suspend fun getResizeBaselineWidth(appWidgetId: Int): Float?
+    /** Pass null to clear the stored baseline (e.g. switching back to Keep aspect ratio). */
+    suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?)
 }

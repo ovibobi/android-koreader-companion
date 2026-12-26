@@ -29,6 +29,14 @@ enum class BookEdgeResizeMode {
          */
         const val STATE_KEY = "book_edge_resize_mode"
 
+        /**
+         * Key for the per-widget Width only baseline width (dp): the widget
+         * width at which Width only was selected/first rendered. Width only
+         * freezes its vertical scale/typography/cover to what Keep aspect
+         * ratio produces at this width for the current cell height.
+         */
+        const val BASELINE_WIDTH_STATE_KEY = "book_edge_resize_baseline_width"
+
         /** Preserves the pre-setting behaviour for unconfigured widgets. */
         val DEFAULT = KEEP_ASPECT_RATIO
 

@@ -43,6 +43,7 @@ class BookEdgeWidgetConfigActivityTest {
     @Test
     fun `stored resize mode values parse with a keep-aspect default`() {
         assertEquals("book_edge_resize_mode", BookEdgeResizeMode.STATE_KEY)
+        assertEquals("book_edge_resize_baseline_width", BookEdgeResizeMode.BASELINE_WIDTH_STATE_KEY)
         assertEquals(BookEdgeResizeMode.WIDTH_ONLY, BookEdgeResizeMode.fromStoredValue("WIDTH_ONLY"))
         assertEquals(
             BookEdgeResizeMode.KEEP_ASPECT_RATIO,
