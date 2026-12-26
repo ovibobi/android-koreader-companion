@@ -19,6 +19,8 @@ import io.github.woxakv.koreadercompanion.domain.repository.ReadingStatsReposito
 import io.github.woxakv.koreadercompanion.domain.repository.StatsFilterRepository
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeModeUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeBaselineUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeBaselineUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMergedDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMihonCurrentBookUseCase
@@ -78,6 +80,34 @@ class WidgetRefreshWorkerTest {
                 BookEdgeResizeMode.DEFAULT
 
             override suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) = Unit
+
+            override suspend fun getResizeBaselineWidth(appWidgetId: Int): Float? = null
+
+            override suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?) = Unit
+        },
+    )
+    private val fakeBookEdgeResizeBaselineUseCase = GetBookEdgeResizeBaselineUseCase(
+        object : BookEdgeResizeSettingsRepository {
+            override suspend fun getResizeMode(appWidgetId: Int): BookEdgeResizeMode =
+                BookEdgeResizeMode.DEFAULT
+
+            override suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) = Unit
+
+            override suspend fun getResizeBaselineWidth(appWidgetId: Int): Float? = null
+
+            override suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?) = Unit
+        },
+    )
+    private val fakeSetBookEdgeResizeBaselineUseCase = SetBookEdgeResizeBaselineUseCase(
+        object : BookEdgeResizeSettingsRepository {
+            override suspend fun getResizeMode(appWidgetId: Int): BookEdgeResizeMode =
+                BookEdgeResizeMode.DEFAULT
+
+            override suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) = Unit
+
+            override suspend fun getResizeBaselineWidth(appWidgetId: Int): Float? = null
+
+            override suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?) = Unit
         },
     )
 
@@ -88,6 +118,8 @@ class WidgetRefreshWorkerTest {
         getStatsSourceFilter: GetStatsSourceFilterUseCase = fakeStatsSourceFilterUseCase,
         getMihonCurrentBook: GetMihonCurrentBookUseCase = fakeMihonCurrentBookUseCase,
         getBookEdgeResizeMode: GetBookEdgeResizeModeUseCase = fakeBookEdgeResizeModeUseCase,
+        getBookEdgeResizeBaseline: GetBookEdgeResizeBaselineUseCase = fakeBookEdgeResizeBaselineUseCase,
+        setBookEdgeResizeBaseline: SetBookEdgeResizeBaselineUseCase = fakeSetBookEdgeResizeBaselineUseCase,
     ): WidgetRefreshWorker {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val refresher = WidgetRefresher(
@@ -98,6 +130,8 @@ class WidgetRefreshWorkerTest {
             getStatsSourceFilter,
             getMihonCurrentBook,
             getBookEdgeResizeMode,
+            getBookEdgeResizeBaseline,
+            setBookEdgeResizeBaseline,
         )
         val factory = object : WorkerFactory() {
             override fun createWorker(

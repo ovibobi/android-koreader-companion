@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- Book Edge **Width only** mode now matches Keep aspect ratio's book height,
+  vertical scale, typography, cover-art/spine panel and board/page heights at
+  the cell size where Width only is selected (captured as that widget
+  instance's baseline width, stored in Glance per-widget state plus the
+  per-appWidgetId DataStore fallback). It no longer falls back to a smaller
+  4x1/72 dp baseline or shrinks below 72 dp cell height; resizing the width
+  keeps the baseline height/scale and only flexes width (book width, pages and
+  text column). Switching to Width only via reconfiguration re-baselines at
+  the current size; re-saving Width only keeps the existing baseline;
+  switching back to Keep aspect ratio clears it.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added

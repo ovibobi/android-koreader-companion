@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
@@ -40,7 +41,9 @@ import io.github.woxakv.koreadercompanion.designsystem.theme.EinkTheme
 import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import io.github.woxakv.koreadercompanion.domain.scheduler.WidgetRefreshScheduler
 import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeModeUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeBaselineUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeBaselineUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeModeUseCase
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -89,6 +92,12 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
     lateinit var setBookEdgeResizeMode: SetBookEdgeResizeModeUseCase
 
     @Inject
+    lateinit var getBookEdgeResizeBaseline: GetBookEdgeResizeBaselineUseCase
+
+    @Inject
+    lateinit var setBookEdgeResizeBaseline: SetBookEdgeResizeBaselineUseCase
+
+    @Inject
     lateinit var widgetRefreshScheduler: WidgetRefreshScheduler
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,6 +137,25 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
             val glanceId = runCatching {
                 GlanceAppWidgetManager(applicationContext).getGlanceIdBy(appWidgetId)
             }.getOrNull()
+            val previousMode = readStoredMode(appWidgetId)
+            val existingBaseline = readStoredBaseline(appWidgetId, glanceId)
+            // Width only matches Keep aspect ratio's height/scale at the cell
+            // size where it is chosen, then keeps that vertical baseline while
+            // width flexes. Capture the current cell width when switching to
+            // Width only (or when no baseline exists); re-saving Width only
+            // keeps the existing baseline; switching back to Keep aspect
+            // clears it so a later switch re-baselines at the new size.
+            val baselineWidthDp: Float? = when {
+                mode != BookEdgeResizeMode.WIDTH_ONLY -> null
+                previousMode == BookEdgeResizeMode.WIDTH_ONLY &&
+                    existingBaseline != null && existingBaseline > 0f -> existingBaseline
+                glanceId != null -> currentBookEdgeWidgetWidthDp(
+                    applicationContext,
+                    glanceId,
+                    appWidgetId,
+                )
+                else -> null
+            }
             // Persist in both places: Glance's per-GlanceId Preferences state
             // is what the widget content reads first while rendering this exact
             // instance, and the DataStore key by appWidgetId is the durable
@@ -135,10 +163,18 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
             val dataStoreSaved = runCatching {
                 setBookEdgeResizeMode(appWidgetId, mode)
             }.onFailure { Log.w(TAG, "Failed to save Book Edge mode to DataStore", it) }.isSuccess
+            val baselineDataStoreSaved = runCatching {
+                setBookEdgeResizeBaseline(appWidgetId, baselineWidthDp)
+            }.onFailure { Log.w(TAG, "Failed to save Book Edge baseline to DataStore", it) }.isSuccess
             val stateSaved = if (glanceId != null) {
                 runCatching {
                     updateAppWidgetState(applicationContext, glanceId) { prefs ->
                         prefs[stringPreferencesKey(BookEdgeResizeMode.STATE_KEY)] = mode.name
+                        if (baselineWidthDp != null) {
+                            prefs[BookEdgeBaselineWidthKey] = baselineWidthDp
+                        } else {
+                            prefs.remove(BookEdgeBaselineWidthKey)
+                        }
                     }
                 }.onFailure { Log.w(TAG, "Failed to save Book Edge mode in Glance state", it) }.isSuccess
             } else {
@@ -147,13 +183,21 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
             if (!dataStoreSaved && !stateSaved) {
                 Log.e(TAG, "Book Edge resize mode was not saved anywhere (id=$appWidgetId, mode=$mode)")
             }
+            if (!baselineDataStoreSaved && !stateSaved) {
+                Log.e(TAG, "Book Edge baseline was not saved (id=$appWidgetId, baseline=$baselineWidthDp)")
+            }
             if (glanceId != null && isWidgetBound(appWidgetId)) {
                 // Reconfigure of an existing instance (or launchers that bind
                 // before/while showing the config Activity): update it right
                 // away so the launcher shows the new mode without waiting for
                 // the scheduled refresh.
                 runCatching {
-                    BookEdgeGlanceWidget(getCurrentBook, getBookEdgeResizeMode)
+                    BookEdgeGlanceWidget(
+                        getCurrentBook,
+                        getBookEdgeResizeMode,
+                        getBookEdgeResizeBaseline,
+                        setBookEdgeResizeBaseline,
+                    )
                         .update(applicationContext, glanceId)
                 }.onFailure { Log.w(TAG, "Failed to update Book Edge widget immediately", it) }
             }
@@ -179,6 +223,26 @@ class BookEdgeWidgetConfigActivity : ComponentActivity() {
         }
         return runCatching { getBookEdgeResizeMode(appWidgetId) }
             .getOrDefault(BookEdgeResizeMode.DEFAULT)
+    }
+
+    private suspend fun readStoredBaseline(
+        appWidgetId: Int,
+        glanceId: androidx.glance.GlanceId?,
+    ): Float? {
+        if (glanceId != null) {
+            val glanceValue = runCatching {
+                getAppWidgetState<Preferences>(
+                    applicationContext,
+                    PreferencesGlanceStateDefinition,
+                    glanceId,
+                )[BookEdgeBaselineWidthKey]
+            }.getOrNull()
+            if (glanceValue != null && glanceValue.isFinite() && glanceValue > 0f) {
+                return glanceValue
+            }
+        }
+        return runCatching { getBookEdgeResizeBaseline(appWidgetId) }.getOrNull()
+            ?.takeIf { it.isFinite() && it > 0f }
     }
 
     private fun isWidgetBound(appWidgetId: Int): Boolean = runCatching {
@@ -210,8 +274,8 @@ internal fun BookEdgeWidgetConfigScreen(
         Spacer(Modifier.height(8.dp))
         Text(
             "Keep aspect ratio: the whole book scales with the widget and keeps its shape.\n" +
-                "Width only: only the width changes; the book height, cover art, ribbon " +
-                "and text sizes stay the same.",
+                "Width only: matches the book's current height and scale, then only the width " +
+                "changes when resized; cover art, ribbon and text sizes stay the same.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(12.dp))

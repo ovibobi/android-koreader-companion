@@ -23,6 +23,7 @@ class BookEdgeRendererTest {
         progressFraction: Float = 0.67f,
         showProgress: Boolean = true,
         resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
+        resizeBaselineWidthDp: Float = widthDp,
     ): BookEdgeLayout = bookEdgeLayout(
         widthDp = widthDp,
         heightDp = heightDp,
@@ -35,6 +36,7 @@ class BookEdgeRendererTest {
         progressFraction = progressFraction,
         showProgress = showProgress,
         resizeMode = resizeMode,
+        resizeBaselineWidthDp = resizeBaselineWidthDp,
     )
 
     private fun pixel(bitmap: Bitmap, layout: BookEdgeLayout, xDp: Float, yDp: Float): Int {
@@ -297,10 +299,15 @@ class BookEdgeRendererTest {
     @Test
     fun `width only renders a stretched-width fixed-height book across widths and tall cells`() {
         val layouts = listOf(
-            layout(widthDp = 110f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
-            layout(widthDp = 250f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
-            layout(widthDp = 500f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
-            layout(widthDp = 266f, heightDp = 109f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
+            layout(widthDp = 110f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
+            layout(widthDp = 250f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
+            layout(widthDp = 500f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
+            layout(
+                widthDp = 266f,
+                heightDp = 109f,
+                resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
+                resizeBaselineWidthDp = 250f,
+            ),
         )
         layouts.forEach { l ->
             val label = "${l.widthDp}x${l.heightDp}"
@@ -343,11 +350,72 @@ class BookEdgeRendererTest {
         // ~1.8 dp) while width-only keeps the 4x1 baseline (book top 7.25 dp),
         // so a pixel at y=3 dp is opaque only in keep-aspect.
         val keep = layout(widthDp = 500f, heightDp = 72f)
-        val widthOnly = layout(widthDp = 500f, heightDp = 72f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY)
+        val widthOnly = layout(
+            widthDp = 500f,
+            heightDp = 72f,
+            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
+            resizeBaselineWidthDp = 250f,
+        )
         val keepBitmap = renderBookEdgeBackground(keep, density = 2f, cover = null)
         val widthOnlyBitmap = renderBookEdgeBackground(widthOnly, density = 2f, cover = null)
         val x = keep.pagesLeftDp + keep.pagesWidthDp * 0.5f
         assertEquals(0xFF, Color.alpha(pixel(keepBitmap, keep, x, 3f)))
         assertEquals(0, Color.alpha(pixel(widthOnlyBitmap, widthOnly, x, 3f)))
+    }
+
+    @Test
+    fun `width only matches keep aspect height at the same cell and preserves it when narrowed`() {
+        // Owner's wide-cell case: Keep aspect ratio is ~82 dp tall at 355x109;
+        // Width only selected at that size must match it, then keep that height
+        // when the widget is narrowed to 172 dp.
+        val wideKeep = layout(widthDp = 355f, heightDp = 109f)
+        val wideWidthOnly = layout(
+            widthDp = 355f,
+            heightDp = 109f,
+            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
+            resizeBaselineWidthDp = 355f,
+        )
+        val narrowKeep = layout(widthDp = 172f, heightDp = 109f)
+        val narrowWidthOnly = layout(
+            widthDp = 172f,
+            heightDp = 109f,
+            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
+            resizeBaselineWidthDp = 355f,
+        )
+
+        assertEquals(wideKeep.bookHeightDp, wideWidthOnly.bookHeightDp, 0.001f)
+        assertEquals(wideKeep.bookHeightDp, 0.23f * 355f, 0.001f)
+        assertEquals(wideWidthOnly.bookHeightDp, narrowWidthOnly.bookHeightDp, 0.001f)
+        assertTrue(narrowWidthOnly.bookHeightDp > narrowKeep.bookHeightDp * 1.5f)
+        assertEquals(172f * BOOK_EDGE_BOOK_WIDTH_FRACTION, narrowWidthOnly.bookWidthDp, 0.001f)
+
+        val wideBitmap = renderBookEdgeBackground(wideWidthOnly, density = 2f, cover = null)
+        val narrowBitmap = renderBookEdgeBackground(narrowWidthOnly, density = 2f, cover = null)
+        val narrowKeepBitmap = renderBookEdgeBackground(narrowKeep, density = 2f, cover = null)
+        val x = narrowWidthOnly.pagesLeftDp + narrowWidthOnly.pagesWidthDp * 0.5f
+        assertTrue(wideWidthOnly.bookTopDp < narrowKeep.bookTopDp)
+        // At the shared top of the book, Width only is opaque while keep-aspect
+        // at 172 dp is still transparent (its book is much shorter).
+        assertEquals(
+            0xFF,
+            Color.alpha(pixel(narrowBitmap, narrowWidthOnly, x, narrowWidthOnly.bookTopDp + 1f)),
+        )
+        assertEquals(
+            0,
+            Color.alpha(pixel(narrowKeepBitmap, narrowKeep, x, narrowWidthOnly.bookTopDp + 1f)),
+        )
+        // Top/bottom transparent boundaries of the wide baseline stay intact.
+        assertEquals(0, Color.alpha(pixel(wideBitmap, wideWidthOnly, x, wideWidthOnly.bookTopDp - 2f)))
+        assertEquals(
+            0,
+            Color.alpha(
+                pixel(
+                    narrowBitmap,
+                    narrowWidthOnly,
+                    x,
+                    narrowWidthOnly.bookTopDp + narrowWidthOnly.bookHeightDp + 2f,
+                ),
+            ),
+        )
     }
 }
