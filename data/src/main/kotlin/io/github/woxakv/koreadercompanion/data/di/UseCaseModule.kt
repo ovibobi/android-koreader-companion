@@ -4,6 +4,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import io.github.woxakv.koreadercompanion.domain.repository.BookEdgeResizeSettingsRepository
 import io.github.woxakv.koreadercompanion.domain.repository.CurrentBookRepository
 import io.github.woxakv.koreadercompanion.domain.repository.MihonGrantRepository
 import io.github.woxakv.koreadercompanion.domain.repository.ReadingStatsRepository
@@ -15,6 +16,7 @@ import io.github.woxakv.koreadercompanion.domain.repository.VocabReviewRepositor
 import io.github.woxakv.koreadercompanion.domain.repository.VocabularyRepository
 import io.github.woxakv.koreadercompanion.domain.repository.WidgetTapSettingsRepository
 import io.github.woxakv.koreadercompanion.domain.usecase.BucketDailyReadingStatsUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeModeUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMergedDailyReadingStatsUseCase
@@ -41,6 +43,7 @@ import io.github.woxakv.koreadercompanion.domain.usecase.RevokeBooksAccessUseCas
 import io.github.woxakv.koreadercompanion.domain.usecase.RevokeKoreaderAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.RevokeMihonAccessUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetStatsSourceFilterUseCase
+import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeModeUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetVocabFilterSelectionUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.SetWidgetTapActionUseCase
 
@@ -204,4 +207,14 @@ object UseCaseModule {
     @Provides
     fun provideSetWidgetTapActionUseCase(repository: WidgetTapSettingsRepository): SetWidgetTapActionUseCase =
         SetWidgetTapActionUseCase(repository)
+
+    @Provides
+    fun provideGetBookEdgeResizeModeUseCase(
+        repository: BookEdgeResizeSettingsRepository,
+    ): GetBookEdgeResizeModeUseCase = GetBookEdgeResizeModeUseCase(repository)
+
+    @Provides
+    fun provideSetBookEdgeResizeModeUseCase(
+        repository: BookEdgeResizeSettingsRepository,
+    ): SetBookEdgeResizeModeUseCase = SetBookEdgeResizeModeUseCase(repository)
 }

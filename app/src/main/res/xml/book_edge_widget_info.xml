@@ -11,13 +11,17 @@
     500 dp wide, with a 40 dp height floor tolerance (minResizeHeight 40dp).
     resizeMode horizontal|vertical (not horizontal-only) so MIUI / HyperOS
     exposes resize handles and taller grants center the 4:1 book without
-    clipping. updatePeriodMillis 0 matches the other widgets: refreshes come
-    from WidgetRefresher (WorkManager 15-minute fallback, app-open immediate
-    refresh, WidgetLiveRefresh).
+    clipping. android:configure launches BookEdgeWidgetConfigActivity when the
+    widget is added, and widgetFeatures="reconfigurable" (API 28+) lets
+    launchers reopen it later; that screen stores the per-widget-instance
+    resize mode (Keep aspect ratio default / Width only). updatePeriodMillis 0
+    matches the other widgets: refreshes come from WidgetRefresher (WorkManager
+    15-minute fallback, app-open immediate refresh, WidgetLiveRefresh).
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:previewImage="@drawable/preview_book_edge"
+    android:configure="io.github.woxakv.koreadercompanion.app.widget.BookEdgeWidgetConfigActivity"
     android:minWidth="250dp"
     android:minHeight="40dp"
     android:targetCellWidth="4"
@@ -28,5 +32,6 @@
     android:maxResizeHeight="300dp"
     android:updatePeriodMillis="0"
     android:resizeMode="horizontal|vertical"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen"
     android:description="@string/widget_book_edge_description" />
