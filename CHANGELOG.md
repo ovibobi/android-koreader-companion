@@ -25,6 +25,22 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   configuration screen (no app-wide Settings toggle) and other widgets are
   unchanged.
 
+### Fixed
+- Book Edge resize mode now applies reliably on launchers that bind the widget
+  before or after the configuration screen: the selected mode is also stored
+  in Glance's per-widget state (keyed by the exact widget instance) and read
+  first when rendering, with the per-appWidgetId DataStore kept as fallback;
+  the configuration screen reads the saved state, updates existing bound
+  instances directly as well as scheduling the normal refresh, and logs
+  persistence/update failures. Note the two modes are identical at the default
+  4x1 (~250 dp) size because Width only fixes the 4x1 reference baseline; resize
+  the widget's width (2x1/3x1/5x1) to see Keep aspect ratio scale the whole
+  book while Width only keeps the height, cover art and text sizes fixed.
+- The Book Edge bookmark ribbon now marks the reading-progress line precisely:
+  its top edge is aligned to the green/cream fill boundary and it hangs down
+  into the cream pages, shrinking to the remaining cream area near the bottom
+  so it stays visible at 96%. The widget preview was regenerated to match.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

@@ -229,6 +229,40 @@ class BookEdgeRendererTest {
     }
 
     @Test
+    fun `ribbon top edge sits on the green fill boundary at 22 67 and 96 percent progress`() {
+        listOf(0.22f, 0.67f, 0.96f).forEach { progress ->
+            val l = layout(progressFraction = progress)
+            val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+            val label = "progress=$progress"
+            val x = l.ribbonLeftDp + l.ribbonWidthDp * 0.5f
+
+            assertEquals(label, l.fillBottomDp, l.ribbonTopDp, 0.001f)
+            assertTrue(label, l.showRibbon)
+            assertTrue(label, l.ribbonHeightDp > 1f)
+
+            // Just above the boundary at the ribbon column: green page fill.
+            val above = pixel(bitmap, l, x, l.fillBottomDp - 2f)
+            assertEquals(label, 0xFF, Color.alpha(above))
+            assertTrue(
+                "$label above boundary should be green, was $above",
+                Color.green(above) > Color.red(above),
+            )
+
+            // Just inside the ribbon top at the same x: dark green ribbon.
+            val inside = pixel(
+                bitmap,
+                l,
+                x,
+                l.ribbonTopDp + minOf(1.2f, l.ribbonHeightDp * 0.35f),
+            )
+            assertEquals(label, 0xFF, Color.alpha(inside))
+            val brightness = Color.red(inside) + Color.green(inside) + Color.blue(inside)
+            assertTrue("$label ribbon should be dark, brightness=$brightness", brightness < 260)
+            assertTrue("$label ribbon green-ish", Color.green(inside) >= Color.blue(inside))
+        }
+    }
+
+    @Test
     fun `all target sizes render an opaque book on a transparent bitmap`() {
         listOf(
             Triple(110f, 72f, 2.625f),

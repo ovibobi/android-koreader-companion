@@ -2,6 +2,7 @@ package io.github.woxakv.koreadercompanion.app.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,5 +38,17 @@ class BookEdgeWidgetConfigActivityTest {
             17,
             result.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
         )
+    }
+
+    @Test
+    fun `stored resize mode values parse with a keep-aspect default`() {
+        assertEquals("book_edge_resize_mode", BookEdgeResizeMode.STATE_KEY)
+        assertEquals(BookEdgeResizeMode.WIDTH_ONLY, BookEdgeResizeMode.fromStoredValue("WIDTH_ONLY"))
+        assertEquals(
+            BookEdgeResizeMode.KEEP_ASPECT_RATIO,
+            BookEdgeResizeMode.fromStoredValue("KEEP_ASPECT_RATIO"),
+        )
+        assertEquals(BookEdgeResizeMode.KEEP_ASPECT_RATIO, BookEdgeResizeMode.fromStoredValue(null))
+        assertEquals(BookEdgeResizeMode.KEEP_ASPECT_RATIO, BookEdgeResizeMode.fromStoredValue("BAD"))
     }
 }

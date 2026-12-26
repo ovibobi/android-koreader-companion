@@ -334,16 +334,34 @@ internal fun bookEdgeLayout(
     val progressContentLeft = progressColLeft + progressPadLeft
     val progressContentWidth = (progressColW - progressPadLeft - progressPadRight).coerceAtLeast(1f)
 
-    // Ribbon: flex item between the page text and the progress column.
-    val ribbonH = pagesH * 0.45f
-    val ribbonW = ribbonH * 0.72f
+    // Green fill boundary (shared by the pages renderer and ribbon).
+    val fillBottom = pagesTop + pagesH * progress
+
+    // Ribbon: flex item between the page text and progress column. Its top
+    // edge sits exactly on the green fill boundary (owner bug fix) and it
+    // hangs down into the cream area. Height shrinks to fit the cream space
+    // when progress is high (keeping the reference width so it stays visible
+    // as a marker even at 96%).
+    val referenceRibbonH = pagesH * 0.45f
+    val referenceRibbonW = referenceRibbonH * 0.72f
     val ribbonMarginLeft = pagesW * 0.012f
     val ribbonMarginRight = pagesW * 0.024f
-    val ribbonBottomGap = pagesW * 0.012f
+    // Vertical gap under the ribbon (original CSS 1.2% of pages width ≈ 4.6%
+    // of pages height at the reference); height-based so it stays fixed in
+    // Width only mode when pages width flexes.
+    val ribbonBottomGap = pagesH * 0.046f
     val ribbonRight = progressColLeft - if (showPercent) ribbonMarginRight else 0f
-    val ribbonLeft = if (showProgress) ribbonRight - ribbonW else 0f
-    val ribbonBottom = pagesBottom - ribbonBottomGap
-    val ribbonTop = ribbonBottom - ribbonH
+    val ribbonLeft = if (showProgress) ribbonRight - referenceRibbonW else 0f
+    val belowBoundary = (pagesBottom - fillBottom).coerceAtLeast(0f)
+    val availableBelow = if (belowBoundary > ribbonBottomGap) {
+        belowBoundary - ribbonBottomGap
+    } else {
+        belowBoundary
+    }
+    val ribbonH = min(referenceRibbonH, availableBelow).coerceAtLeast(0f)
+    val ribbonW = referenceRibbonW
+    val ribbonTop = fillBottom
+    val showRibbon = showProgress && ribbonH >= 1f
 
     val pageTextBoxWidth = (if (showProgress) {
         pagesW - ribbonMarginLeft - ribbonW - ribbonMarginRight - progressColW
@@ -379,7 +397,6 @@ internal fun bookEdgeLayout(
     // Owner follow-up: green fill grows from the top of the pages with
     // progress; the percentage rides the fill boundary vertically between the
     // fixed current-page (top-right) and total-page (bottom-right) labels.
-    val fillBottom = pagesTop + pagesH * progress
     val pctLineH = fonts.percentFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR * scale
     val numberLineH = fonts.pagesCountFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR * scale
     val cornerPad = (pagesH * 0.03f).coerceIn(0.8f, 5f)
@@ -436,7 +453,7 @@ internal fun bookEdgeLayout(
         ribbonTopDp = ribbonTop,
         ribbonWidthDp = ribbonW,
         ribbonHeightDp = ribbonH,
-        showRibbon = showProgress,
+        showRibbon = showRibbon,
         textLeftDp = textLeft,
         textTopDp = textTop,
         textWidthDp = textWidth,

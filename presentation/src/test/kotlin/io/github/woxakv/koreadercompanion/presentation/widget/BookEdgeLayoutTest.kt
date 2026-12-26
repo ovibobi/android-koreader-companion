@@ -384,11 +384,18 @@ class BookEdgeLayoutTest {
             val pagesW = l.pagesWidthDp
             val pagesH = l.pagesHeightDp
 
-            // CSS: height 45% of pages height, aspect-ratio .72, bottom margin
-            // 1.2% of pages width, right margin 2.4%, left margin 1.2%.
-            assertEquals(label, pagesH * 0.45f, l.ribbonHeightDp, 0.001f)
-            assertEquals(label, l.ribbonHeightDp * 0.72f, l.ribbonWidthDp, 0.001f)
-            assertEquals(label, l.pagesBottomDp - pagesW * 0.012f, l.ribbonTopDp + l.ribbonHeightDp, 0.001f)
+            // Reference width 45% * .72 pages height; top edge on the green
+            // fill boundary; height fits the cream space below it.
+            val referenceH = pagesH * 0.45f
+            val referenceW = referenceH * 0.72f
+            val gap = pagesH * 0.046f
+            val below = l.pagesBottomDp - l.fillBottomDp
+            val expectedH = minOf(referenceH, if (below > gap) below - gap else below)
+            assertEquals(label, referenceW, l.ribbonWidthDp, 0.001f)
+            assertEquals(label, l.fillBottomDp, l.ribbonTopDp, 0.001f)
+            assertEquals(label, expectedH, l.ribbonHeightDp, 0.001f)
+            assertTrue(label, l.showRibbon)
+            assertTrue(label, l.ribbonHeightDp > 0f)
             assertEquals(
                 label,
                 l.progressColumnLeftDp - pagesW * 0.024f,
@@ -408,6 +415,73 @@ class BookEdgeLayoutTest {
             // The mock ribbon sits near the right end of the pages, between
             // the text and percentage columns.
             assertTrue(label, l.ribbonLeftDp > l.pagesLeftDp + pagesW * 0.55f)
+        }
+    }
+
+    @Test
+    fun `ribbon top edge aligns exactly with the green fill boundary at all progress values`() {
+        listOf(0f, 0.08f, 0.22f, 0.5f, 0.67f, 0.96f, 0.999f, 1f).forEach { progress ->
+            val l = layout(250f, 72f, progressFraction = progress)
+            val label = "progress=$progress"
+            val pagesH = l.pagesHeightDp
+            val referenceH = pagesH * 0.45f
+            val referenceW = referenceH * 0.72f
+            val gap = pagesH * 0.046f
+            val below = l.pagesBottomDp - l.fillBottomDp
+            val expectedH = minOf(referenceH, if (below > gap) below - gap else below)
+
+            assertEquals(label, l.pagesTopDp + pagesH * progress, l.fillBottomDp, 0.001f)
+            // The ribbon's top edge is the same y as the green fill boundary
+            // (and the dark boundary line starts at that same y).
+            assertEquals(label, l.fillBottomDp, l.ribbonTopDp, 0.001f)
+            // Reference width stays fixed so it remains a visible marker even
+            // when the cream area is tiny.
+            assertEquals(label, referenceW, l.ribbonWidthDp, 0.001f)
+            assertEquals(label, expectedH, l.ribbonHeightDp, 0.001f)
+            assertTrue(label, l.ribbonTopDp >= l.pagesTopDp - 0.001f)
+            assertTrue(label, l.ribbonTopDp + l.ribbonHeightDp <= l.pagesBottomDp + 0.001f)
+            if (progress >= 0.999f) {
+                // No room for a 1dp marker at ~100%: the ribbon is hidden.
+                assertTrue(label, l.ribbonHeightDp < 1f)
+                assertFalse(label, l.showRibbon)
+            } else {
+                assertTrue(label, l.showRibbon)
+            }
+        }
+
+        // 22% has plenty of cream below -> full 45% ribbon hanging from the
+        // boundary; 67% shrinks to the remaining cream (minus bottom gap);
+        // 96% fills the tiny remaining cream area but is still visible.
+        val at22 = layout(250f, 72f, progressFraction = 0.22f)
+        assertEquals(at22.pagesHeightDp * 0.45f, at22.ribbonHeightDp, 0.001f)
+        val at67 = layout(250f, 72f, progressFraction = 0.67f)
+        assertEquals(
+            at67.pagesBottomDp - at67.fillBottomDp - at67.pagesHeightDp * 0.046f,
+            at67.ribbonHeightDp,
+            0.001f,
+        )
+        val at96 = layout(250f, 72f, progressFraction = 0.96f)
+        assertEquals(at96.pagesBottomDp - at96.fillBottomDp, at96.ribbonHeightDp, 0.001f)
+        assertTrue(at96.showRibbon)
+        assertTrue(at96.ribbonHeightDp > 1f)
+        assertEquals(0.67f, at67.progressFraction, 0.001f)
+    }
+
+    @Test
+    fun `width only keeps ribbon top aligned to fill boundary with fixed reference width`() {
+        listOf(110f to 72f, 266f to 109f, 500f to 72f).forEach { (w, h) ->
+            val l = layout(w, h, progressFraction = 0.67f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY)
+            val label = "${w}x$h"
+            assertEquals(label, l.fillBottomDp, l.ribbonTopDp, 0.001f)
+            assertEquals(label, l.pagesHeightDp * 0.45f * 0.72f, l.ribbonWidthDp, 0.001f)
+            assertEquals(
+                label,
+                l.pagesBottomDp - l.fillBottomDp - l.pagesHeightDp * 0.046f,
+                l.ribbonHeightDp,
+                0.001f,
+            )
+            assertTrue(label, l.ribbonTopDp + l.ribbonHeightDp <= l.pagesBottomDp + 0.001f)
+            assertTrue(label, l.showRibbon)
         }
     }
 
