@@ -8,6 +8,8 @@
     <string name="widget_currently_reading_description">The book you\'re currently reading in KOReader</string>
     <string name="widget_compact_currently_reading_label">KOReader - Compact current book</string>
     <string name="widget_compact_currently_reading_description">The book you\'re currently reading in KOReader, in one compact row</string>
+    <string name="widget_book_edge_label">KOReader - Book edge</string>
+    <string name="widget_book_edge_description">The book you\'re currently reading in KOReader, seen from the edge with cover, progress and time left</string>
     <string name="widget_mihon_currently_reading_label">Mihon - Current Manga</string>
     <string name="widget_mihon_currently_reading_description">The manga you\'re currently reading in Mihon</string>
     <string name="widget_combined_label">KOReader - Reading Overview</string>

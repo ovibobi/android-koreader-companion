@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Book Edge widget (approved Variant A): a new colour widget showing the
+    book seen from the edge on a transparent background. Default placement
+    4x1 (~250 dp wide): targetCellWidth 4 / targetCellHeight 1 for API 31+
+    launchers that honor target cells, with minWidth 250dp as the legacy
+    fallback (Pixel Launcher on the test emulator grants 3 of its 4 columns =
+    266 dp for a ~250 dp default). Horizontally resizeable from 2x1
+    (minResizeWidth 110 dp; below 150 dp wide the layout uses the compact
+    policy: title + percentage + ribbon) through 3x1/4x1 full fields up to
+    500 dp wide, with a 40 dp height floor tolerance (minResizeHeight 40dp).
+    resizeMode horizontal|vertical (not horizontal-only) so MIUI / HyperOS
+    exposes resize handles and taller grants center the 4:1 book without
+    clipping. updatePeriodMillis 0 matches the other widgets: refreshes come
+    from WidgetRefresher (WorkManager 15-minute fallback, app-open immediate
+    refresh, WidgetLiveRefresh).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/preview_book_edge"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="500dp"
+    android:maxResizeHeight="300dp"
+    android:updatePeriodMillis="0"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_book_edge_description" />

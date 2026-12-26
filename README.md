@@ -30,8 +30,12 @@ What works today:
   at any time, not just when access is broken, plus a one-tap option to exempt the app from battery
   optimization so background widget refreshes actually run on schedule instead of being deferred by
   the OS.
-- **Seven home-screen widgets** — Currently Reading, "KOReader - Compact current book" (1-row
-  compact layout of the same book fields with a right-edge progress bar), Mihon - Current Manga,
+- **Eight home-screen widgets** — Currently Reading, "KOReader - Compact current book" (1-row
+  compact layout of the same book fields with a right-edge progress bar), "KOReader - Book edge"
+  (separate colour widget: the book seen from the edge on a transparent background with cover
+  art in the leather spine, pages filled green by reading progress with title/author/time left,
+  the percentage riding the fill, current page top-right / total pages bottom-right, and a
+  ribbon bookmark; default 4x1, horizontally resizeable), Mihon - Current Manga,
   Reading Stats, Reading Activity,
   "KOReader - Reading Overview" (KOReader only), and "All - Reading Overview" (KOReader + Mihon
   together) — all refreshed automatically in the background (15-minute WorkManager job plus
@@ -160,9 +164,9 @@ presentation/navigation/          AppNavHost, BottomNav
 presentation/widget/               Widget content composables, heatmap renderer + bucketing
 
 app/                          KoreaderCompanionApplication, MainActivity, AppStartViewModel
-app/widget/                    7 GlanceWidget/WidgetReceiver pairs (Currently Reading,
-                                Compact Currently Reading, Mihon Currently Reading, Stats,
-                                Reading Activity, Combined, All Sources), WidgetRefreshWorker,
+app/widget/                    8 GlanceWidget/WidgetReceiver pairs (Currently Reading,
+                                Compact Currently Reading, Book Edge, Mihon Currently Reading,
+                                Stats, Reading Activity, Combined, All Sources), WidgetRefreshWorker,
                                 WidgetRefresher, WidgetUpdateScheduler, WidgetLiveRefresh
 ```
 </details>
