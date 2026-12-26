@@ -61,6 +61,22 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!--
+            Per-instance configuration screen for the Book Edge widget, launched
+            by the launcher when the widget is added and (with
+            widgetFeatures="reconfigurable") when it is reconfigured later.
+            Exported because the launcher starts it from outside this app.
+        -->
+        <activity
+            android:name=".app.widget.BookEdgeWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_book_edge_label"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".app.widget.CurrentlyReadingWidgetReceiver"
             android:exported="false"

@@ -3,6 +3,7 @@ package io.github.woxakv.koreadercompanion.app.widget
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeModeUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
 import javax.inject.Inject
 
@@ -12,6 +13,9 @@ class BookEdgeWidgetReceiver : GlanceAppWidgetReceiver() {
     @Inject
     lateinit var getCurrentBook: GetCurrentBookUseCase
 
+    @Inject
+    lateinit var getBookEdgeResizeMode: GetBookEdgeResizeModeUseCase
+
     override val glanceAppWidget: GlanceAppWidget
-        get() = BookEdgeGlanceWidget(getCurrentBook)
+        get() = BookEdgeGlanceWidget(getCurrentBook, getBookEdgeResizeMode)
 }

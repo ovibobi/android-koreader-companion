@@ -32,6 +32,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as GlanceColorProvider
+import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import io.github.woxakv.koreadercompanion.presentation.currentlyreading.CurrentBookUi
 
 // Colour widget palette from variant-a.html — fixed day/night (not monochrome).
@@ -66,6 +67,10 @@ private fun bookEdgeTextStyle(
  * fill boundary, and the current page (top-right) / total pages (bottom-right)
  * fixed in the right column like the compact widget. Layout/sizing comes from
  * [bookEdgeLayout] using the real granted [LocalSize] (SizeMode.Exact).
+ * [resizeMode] is this widget instance's saved Book Edge resize setting:
+ * Keep aspect ratio (default scaling behaviour) or Width only (book height,
+ * cover/spine, ribbon and text sizes fixed to the 4x1/72 dp baseline while
+ * width flexes).
  *
  * Missing author/time (e.g. Mihon) are omitted; widths below 150 dp use the
  * compact policy (title + percentage + ribbon); a null book renders the book
@@ -77,6 +82,7 @@ fun BookEdgeWidgetContent(
     onClick: Action,
     modifier: GlanceModifier = GlanceModifier.fillMaxSize(),
     emptyStateMessage: String = "Open KOReader Companion to set up",
+    resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
 ) {
     val size = LocalSize.current
     val widthDp = size.width.value
@@ -87,7 +93,7 @@ fun BookEdgeWidgetContent(
     val scaledDensity = density * fontScale
 
     if (book == null) {
-        val layout = remember(widthDp, heightDp, fontScale) {
+        val layout = remember(widthDp, heightDp, fontScale, resizeMode) {
             bookEdgeLayout(
                 widthDp = widthDp,
                 heightDp = heightDp,
@@ -100,6 +106,7 @@ fun BookEdgeWidgetContent(
                 progressFraction = 0f,
                 showProgress = false,
                 fontScale = fontScale,
+                resizeMode = resizeMode,
             )
         }
         val background = remember(layout, density) {
@@ -132,7 +139,9 @@ fun BookEdgeWidgetContent(
         return
     }
 
-    val fonts = remember(widthDp, heightDp) { bookEdgeFonts(widthDp, heightDp) }
+    val fonts = remember(widthDp, heightDp, resizeMode) {
+        bookEdgeFonts(widthDp, heightDp, resizeMode)
+    }
     val percentText = remember(book.percentLabel) { bookEdgePercentLabel(book.percentLabel) }
     val timeLabel = remember(book.timeRemainingLabel) { bookEdgeTimeLabel(book.timeRemainingLabel) }
     val authorLabel = remember(book.author) { bookEdgeAuthorLabel(book.author) }
@@ -167,6 +176,7 @@ fun BookEdgeWidgetContent(
         totalPageTextWidthDp,
         book.progressFraction,
         fontScale,
+        resizeMode,
     ) {
         bookEdgeLayout(
             widthDp = widthDp,
@@ -179,6 +189,7 @@ fun BookEdgeWidgetContent(
             totalPageTextWidthDp = totalPageTextWidthDp,
             progressFraction = book.progressFraction,
             fontScale = fontScale,
+            resizeMode = resizeMode,
         )
     }
     val background = remember(layout, density, book.coverBitmap) {

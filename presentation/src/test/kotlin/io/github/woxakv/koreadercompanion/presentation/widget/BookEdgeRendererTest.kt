@@ -2,6 +2,7 @@ package io.github.woxakv.koreadercompanion.presentation.widget
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +22,7 @@ class BookEdgeRendererTest {
         hasPages: Boolean = true,
         progressFraction: Float = 0.67f,
         showProgress: Boolean = true,
+        resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
     ): BookEdgeLayout = bookEdgeLayout(
         widthDp = widthDp,
         heightDp = heightDp,
@@ -32,6 +34,7 @@ class BookEdgeRendererTest {
         totalPageTextWidthDp = 12f,
         progressFraction = progressFraction,
         showProgress = showProgress,
+        resizeMode = resizeMode,
     )
 
     private fun pixel(bitmap: Bitmap, layout: BookEdgeLayout, xDp: Float, yDp: Float): Int {
@@ -255,5 +258,62 @@ class BookEdgeRendererTest {
             )
             assertEquals(label, 0xFF, Color.alpha(coverArt))
         }
+    }
+
+    @Test
+    fun `width only renders a stretched-width fixed-height book across widths and tall cells`() {
+        val layouts = listOf(
+            layout(widthDp = 110f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
+            layout(widthDp = 250f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
+            layout(widthDp = 500f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
+            layout(widthDp = 266f, heightDp = 109f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY),
+        )
+        layouts.forEach { l ->
+            val label = "${l.widthDp}x${l.heightDp}"
+            val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+            val cx = l.pagesLeftDp + l.pagesWidthDp * 0.5f
+            val midY = l.bookTopDp + l.bookHeightDp * 0.5f
+
+            // Fixed-height book vertically centred: opaque covers at the
+            // baseline top/bottom, transparent just outside them.
+            if (l.bookTopDp >= 3f) {
+                assertEquals(label, 0, Color.alpha(pixel(bitmap, l, cx, l.bookTopDp - 2.5f)))
+            }
+            if (l.bookTopDp + l.bookHeightDp <= l.heightDp - 3f) {
+                assertEquals(label, 0, Color.alpha(pixel(bitmap, l, cx, l.bookTopDp + l.bookHeightDp + 2.5f)))
+            }
+            assertEquals(
+                label,
+                0xFF,
+                Color.alpha(pixel(bitmap, l, cx, l.bookTopDp + l.boardHeightDp * 0.5f)),
+            )
+            assertEquals(
+                label,
+                0xFF,
+                Color.alpha(pixel(bitmap, l, cx, l.bookTopDp + l.bookHeightDp - l.boardHeightDp * 0.5f)),
+            )
+            assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, cx, midY)))
+
+            // Width flexes: spine starts at bookLeft, pages end at pagesRight.
+            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.bookLeftDp - 2.5f, midY)))
+            assertEquals(
+                label,
+                0xFF,
+                Color.alpha(pixel(bitmap, l, l.bookLeftDp + l.spineWidthDp * 0.5f, midY)),
+            )
+            assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, l.pagesRightDp - 1.5f, midY)))
+            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.pagesRightDp + 2.5f, midY)))
+        }
+
+        // Direct contrast at 500x72: keep-aspect fills the height (book top
+        // ~1.8 dp) while width-only keeps the 4x1 baseline (book top 7.25 dp),
+        // so a pixel at y=3 dp is opaque only in keep-aspect.
+        val keep = layout(widthDp = 500f, heightDp = 72f)
+        val widthOnly = layout(widthDp = 500f, heightDp = 72f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY)
+        val keepBitmap = renderBookEdgeBackground(keep, density = 2f, cover = null)
+        val widthOnlyBitmap = renderBookEdgeBackground(widthOnly, density = 2f, cover = null)
+        val x = keep.pagesLeftDp + keep.pagesWidthDp * 0.5f
+        assertEquals(0xFF, Color.alpha(pixel(keepBitmap, keep, x, 3f)))
+        assertEquals(0, Color.alpha(pixel(widthOnlyBitmap, widthOnly, x, 3f)))
     }
 }

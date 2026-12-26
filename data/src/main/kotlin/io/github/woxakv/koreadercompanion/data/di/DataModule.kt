@@ -5,6 +5,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.woxakv.koreadercompanion.data.repository.CurrentBookRepositoryImpl
+import io.github.woxakv.koreadercompanion.data.repository.BookEdgeResizeSettingsRepositoryImpl
 import io.github.woxakv.koreadercompanion.data.repository.MihonCurrentBookRepositoryImpl
 import io.github.woxakv.koreadercompanion.data.repository.MihonGrantRepositoryImpl
 import io.github.woxakv.koreadercompanion.data.repository.MihonReadingStatsRepositoryImpl
@@ -17,6 +18,7 @@ import io.github.woxakv.koreadercompanion.data.repository.VocabReviewRepositoryI
 import io.github.woxakv.koreadercompanion.data.repository.VocabularyRepositoryImpl
 import io.github.woxakv.koreadercompanion.data.repository.WidgetTapSettingsRepositoryImpl
 import io.github.woxakv.koreadercompanion.domain.repository.CurrentBookRepository
+import io.github.woxakv.koreadercompanion.domain.repository.BookEdgeResizeSettingsRepository
 import io.github.woxakv.koreadercompanion.domain.repository.MihonGrantRepository
 import io.github.woxakv.koreadercompanion.domain.repository.ReadingStatsRepository
 import io.github.woxakv.koreadercompanion.domain.repository.StatsFilterRepository
@@ -70,4 +72,9 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindWidgetTapSettingsRepository(impl: WidgetTapSettingsRepositoryImpl): WidgetTapSettingsRepository
+
+    @Binds
+    abstract fun bindBookEdgeResizeSettingsRepository(
+        impl: BookEdgeResizeSettingsRepositoryImpl,
+    ): BookEdgeResizeSettingsRepository
 }
