@@ -213,28 +213,29 @@ else needs it.
 CI and releases run through `.github/workflows/android-ci.yml`, mirroring the Quoo / Media Widget
 workflow:
 
-- Pushes to `main`, pull requests to `main`, `v*` tags, and manual dispatches run the **build** job
+- Pushes to `main`, pull requests to `main`, and manual dispatches run the **build** job
   (`./gradlew test assembleDebug`) and upload the debug APK as the
   `koreader-companion-debug-apk` artifact (kept for 14 days).
 - Branch pushes and pull requests skip documentation-only changes via `paths-ignore` (`docs/**`,
-  `**.md`, `*.png`, `*.jpg`, `*.jpeg`, `*.gif`, `*.webp`, `*.svg`). GitHub does not evaluate path
-  filters for tag pushes, so every `v*` tag still runs the full build + release pipeline.
-- The **release** job runs only for `v*` tags (or a manual run with a tag entered), after the build
-  job passes: it verifies the tag matches `versionName`, builds a signed release APK, verifies its
-  signature with `apksigner`, writes `SHA256SUMS.txt`, requests a GitHub build provenance
-  attestation, and creates (or updates) the GitHub Release.
+  `**.md`, `*.png`, `*.jpg`, `*.jpeg`, `*.gif`, `*.webp`, `*.svg`). There is no separate `v*` tag
+  trigger: the release is published from the `main` push that merges the version-bump PR.
+- The **release** job runs on `main` pushes and manual dispatches, after the build job passes. It
+  reads `versionName` and `versionCode` from `app/build.gradle.kts` and checks whether tag
+  `v<versionName>` or its GitHub Release already exists. If it does, the job skips releasing, so
+  ordinary merges and re-runs stay idempotent. If it does not exist, the job verifies the version,
+  builds a signed release APK, verifies its signature with `apksigner`, writes `SHA256SUMS.txt`,
+  requests a GitHub build provenance attestation, and creates the tag `v<versionName>` on that
+  commit together with the GitHub Release.
 
-Before tagging a release:
+To release a new version:
 
 1. Add the release notes to `CHANGELOG.md` under a heading like `## [0.4.0] - YYYY-MM-DD`.
 2. Bump `versionCode` (increment by 1) and `versionName` in `app/build.gradle.kts` so `versionName`
    matches the tag without its leading `v`. The workflow does not rewrite these for you.
-3. Commit, then create and push the tag:
-
-   ```
-   git tag v0.4.0
-   git push origin v0.4.0
-   ```
+3. Commit the changes in a PR and merge the PR to `main`. The push to `main` runs the tests and
+   debug build, then automatically tags `v<versionName>` and publishes the GitHub Release. No
+   manual tag push is needed; if `versionName` still matches an existing tag (for example an
+   ordinary merge without a version bump), no release is created.
 
 The release contains `koreader-companion-v<version>.apk` (for example
 `koreader-companion-v0.4.0.apk`), `SHA256SUMS.txt`, and — when GitHub creates it — the attestation
@@ -245,9 +246,10 @@ verification instructions. If no matching section exists, the release is still p
 "What's new" section.
 
 To run it manually, open **Actions → Android CI → Run workflow** (the workflow must be on the
-default branch for the button to appear). Leave the optional `tag` input empty to run only the build
-check on the selected ref, or enter an existing tag such as `v0.3.0` to run the build check and
-publish that tag's release. Re-running a release updates its assets and notes.
+default branch for the button to appear). Leave the optional `tag` input empty to run the build
+check on the selected ref and auto-release its current version if it is untagged; enter an existing
+tag such as `v0.3.0` to run the build check and rebuild/republish that tag's release. Re-running or
+republishing a release updates its assets and notes in place.
 
 ### Required repository secrets
 
@@ -296,7 +298,7 @@ directory, then passes it to Gradle with `-PkoreaderReleaseSigningProperties=<pa
 script defaults to `~/keystores/koreader-companion-release.properties` when that Gradle property is
 unset, so local builds are unchanged). If any of the four secrets is missing, the release job fails
 in a preflight check and publishes nothing — unlike Quoo's debug-signed fallback, an unsigned APK
-is never published for a release tag. Local release builds without a keystore still produce an
+is never published for a release. Local release builds without a keystore still produce an
 unsigned APK.
 
 ### Verifying a release

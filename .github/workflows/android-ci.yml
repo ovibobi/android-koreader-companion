@@ -4,11 +4,9 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
-    # Path filters apply to branch pushes and pull requests only. GitHub does
-    # not evaluate them for tag pushes, so every v* tag still runs the full
-    # build + release pipeline.
+    # Releases are published automatically by the release job when a push to
+    # main carries an untagged versionName. There is no separate v* tag trigger,
+    # so creating the tag from the workflow cannot start a second release run.
     paths-ignore:
       - 'docs/**'
       - '**.md'
@@ -33,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional existing tag to build and publish (e.g. v0.3.0); leave empty to run the build check on the selected ref'
+        description: 'Optional existing tag to rebuild and republish (e.g. v0.3.0); leave empty to run the build check and auto-release the current version if untagged'
         required: false
         type: string
 
@@ -90,7 +88,7 @@ jobs:
 
   release:
     name: Build signed APK and publish GitHub Release
-    if: ${{ (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'workflow_dispatch' && inputs.tag != '') }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -98,17 +96,17 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    env:
-      RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name || '') }}
     steps:
-      - name: Validate release tag
+      - name: Validate manual tag input
+        if: ${{ inputs.tag != '' }}
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
-            echo "::error::Release tag '$RELEASE_TAG' is invalid; expected a tag like v1.2.3."
+          if [[ ! "$INPUT_TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Release tag '$INPUT_TAG' is invalid; expected a tag like v1.2.3."
             exit 1
           fi
-          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -116,32 +114,106 @@ jobs:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
 
+      - name: Determine release tag
+        id: release_meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "$INPUT_TAG" ]]; then
+            # Manual re-run: rebuild and republish the tag selected in the dispatch input.
+            echo "RELEASE_TAG=$INPUT_TAG" >> "$GITHUB_ENV"
+            echo "AUTO_RELEASE=false" >> "$GITHUB_ENV"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "Manual release run for tag $INPUT_TAG."
+            exit 0
+          fi
+
+          build_version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          version_code="$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts)"
+          if [[ -z "$build_version" || -z "$version_code" ]]; then
+            echo "::error::Could not read versionName/versionCode from app/build.gradle.kts."
+            exit 1
+          fi
+          release_tag="v$build_version"
+          if [[ ! "$release_tag" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Version '$build_version' yields an invalid release tag '$release_tag'."
+            exit 1
+          fi
+          echo "Version $build_version (versionCode $version_code) maps to tag $release_tag."
+
+          # Existence checks use the GitHub API (token-authenticated, works for
+          # private repos too), so no local tag fetch is needed.
+          gh_api_exists() {
+            local endpoint="$1" err
+            err="$(mktemp)"
+            if gh api "$endpoint" >/dev/null 2>"$err"; then
+              rm -f "$err"
+              return 0
+            fi
+            if grep -q "HTTP 404" "$err"; then
+              rm -f "$err"
+              return 1
+            fi
+            cat "$err" >&2
+            rm -f "$err"
+            echo "::error::Failed to query GitHub API for $endpoint."
+            exit 1
+          }
+
+          tag_exists=false
+          if gh_api_exists "repos/$GITHUB_REPOSITORY/git/ref/tags/$release_tag"; then
+            tag_exists=true
+          fi
+          release_exists=false
+          if gh_api_exists "repos/$GITHUB_REPOSITORY/releases/tags/$release_tag"; then
+            release_exists=true
+          fi
+
+          if [[ "$tag_exists" == true || "$release_exists" == true ]]; then
+            echo "Tag $release_tag or its release already exists; skipping release for this push."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "No tag or release exists for $release_tag; tagging and publishing it from this commit."
+            echo "RELEASE_TAG=$release_tag" >> "$GITHUB_ENV"
+            echo "AUTO_RELEASE=true" >> "$GITHUB_ENV"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Verify tag matches versionName
+        if: steps.release_meta.outputs.should_release == 'true'
         run: |
           set -euo pipefail
           build_version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
-          if [[ "$build_version" != "$VERSION" ]]; then
-            echo "::error::Tag $RELEASE_TAG does not match app/build.gradle.kts versionName '$build_version'. Bump versionCode and versionName, commit, then tag the release."
+          version="${RELEASE_TAG#v}"
+          if [[ "$build_version" != "$version" ]]; then
+            echo "::error::Tag $RELEASE_TAG does not match app/build.gradle.kts versionName '$build_version'. Bump versionCode and versionName together in the release PR and merge to main."
             exit 1
           fi
 
       - name: Set up JDK 17
+        if: steps.release_meta.outputs.should_release == 'true'
         uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
+        if: steps.release_meta.outputs.should_release == 'true'
         uses: android-actions/setup-android@v4.0.4
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Set up Gradle
+        if: steps.release_meta.outputs.should_release == 'true'
         uses: gradle/actions/setup-gradle@v6.5.0
         with:
           cache-provider: basic
 
       - name: Prepare release signing
+        if: steps.release_meta.outputs.should_release == 'true'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -197,6 +269,7 @@ jobs:
 
       - name: Build APK
         id: build_apk
+        if: steps.release_meta.outputs.should_release == 'true'
         env:
           SIGNING_PROPERTIES: ${{ runner.temp }}/release-signing.properties
         run: |
@@ -210,6 +283,7 @@ jobs:
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Verify APK signature
+        if: steps.release_meta.outputs.should_release == 'true'
         env:
           APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
         run: |
@@ -223,6 +297,7 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "dist/$APK_NAME"
 
       - name: Generate SHA-256 checksum
+        if: steps.release_meta.outputs.should_release == 'true'
         env:
           APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
         run: |
@@ -231,13 +306,14 @@ jobs:
 
       - name: Generate build provenance attestation
         id: attest
+        if: steps.release_meta.outputs.should_release == 'true'
         continue-on-error: true
         uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-path: ${{ github.workspace }}/dist/${{ steps.build_apk.outputs.apk_name }}
 
       - name: Collect attestation bundle
-        if: steps.attest.outcome == 'success'
+        if: steps.release_meta.outputs.should_release == 'true' && steps.attest.outcome == 'success'
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
           APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
@@ -247,7 +323,7 @@ jobs:
           cp "$BUNDLE_PATH" "dist/${APK_NAME}.attestation.json"
 
       - name: Report attestation status
-        if: steps.attest.outcome != 'success'
+        if: steps.release_meta.outputs.should_release == 'true' && steps.attest.outcome != 'success'
         env:
           ATTEST_OUTCOME: ${{ steps.attest.outcome }}
         run: |
@@ -260,6 +336,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare release notes
+        if: steps.release_meta.outputs.should_release == 'true'
         env:
           APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
           ATTEST_OUTCOME: ${{ steps.attest.outcome }}
@@ -353,6 +430,7 @@ jobs:
           cat release-notes.md
 
       - name: Publish GitHub Release
+        if: steps.release_meta.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
@@ -367,6 +445,13 @@ jobs:
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file release-notes.md
+          elif [ "$AUTO_RELEASE" = "true" ]; then
+            # Auto releases create the tag on this commit together with the release.
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$title" \
+              --notes-file release-notes.md \
+              --target "$GITHUB_SHA"
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" \
               --repo "$GITHUB_REPOSITORY" \
