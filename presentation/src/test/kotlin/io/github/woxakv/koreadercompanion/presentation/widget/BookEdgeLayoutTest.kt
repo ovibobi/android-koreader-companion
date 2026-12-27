@@ -82,7 +82,7 @@ class BookEdgeLayoutTest {
         assertEquals(bookH, l.bookHeightDp, 0.001f)
         assertEquals(bookTop, l.bookTopDp, 0.001f)
 
-        val left = bookW * 0.158f
+        val left = bookW * 0.23f
         assertEquals(left, l.leftWidthDp, 0.001f)
         val hinge = left * 0.078f
         assertEquals(hinge, l.hingeWidthDp, 0.001f)
