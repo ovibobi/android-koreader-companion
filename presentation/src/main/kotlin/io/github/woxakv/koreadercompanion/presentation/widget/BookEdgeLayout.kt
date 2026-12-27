@@ -23,7 +23,7 @@ import kotlin.math.min
  *   typography, cover/spine, boards, pages height, ribbon and bubble scale
  *   stay tied to the granted height (baseline width
  *   [BOOK_EDGE_BASELINE_WIDTH_DP] for type/cover scale).
- * - Left section: width = min(15.8% of book width, 106% of book height)
+ * - Left section: width = min(23% of book width, 106% of book height)
  *   (the CSS clamp lower/upper pixel bounds do not apply at widget scale).
  *   Hinge = 7.8% of the left section (min 1.5 dp), spine = remainder.
  *   Cover-art panel = inset 5.5% top / 5.5% right / 7.5% bottom / 7% left.
@@ -211,7 +211,7 @@ private fun bookEdgeBookWidth(widthDp: Float, bubbleFontSp: Float): Float =
         .coerceAtLeast(widthDp * 0.25f)
 
 private fun bookEdgeLeftWidth(bookWidthDp: Float, bookHeightDp: Float): Float =
-    min(bookWidthDp * 0.158f, bookHeightDp * 1.06f).coerceAtMost(bookWidthDp * 0.35f)
+    min(bookWidthDp * 0.23f, bookHeightDp * 1.06f).coerceAtMost(bookWidthDp * 0.35f)
 
 private fun bookEdgeHingeWidth(leftWidthDp: Float): Float =
     (leftWidthDp * 0.078f)
