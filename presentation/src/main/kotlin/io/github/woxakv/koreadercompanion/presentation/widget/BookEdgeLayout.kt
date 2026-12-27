@@ -18,13 +18,9 @@ import kotlin.math.min
  * columns / fonts) are translated directly from the CSS container-query and
  * percentage values:
  *
- * - Book: 92% of the widget width minus the right bubble gutter, centered
- *   horizontally; height is 95% of
- *   the widget height, capped so the book never gets chunkier than the 880x440
- *   mock's 4:1 aspect (bookH <= bookW / 4). At 4x1 (250x72 dp) this is the
- *   mock's ~230x57.5 dp book; at the 266x109 dp box Pixel Launcher grants on
- *   the test emulator the book stays 4:1 and is vertically centered, matching
- *   the transparent mock whose book is only 46vh tall inside its frame.
+ * - Book: fills the granted cell minus 1% breathing space and the right bubble
+ *   gutter, anchored near the left edge; height fills 98% of the granted
+ *   height (no aspect-ratio letterboxing), vertically centred.
  * - Left section: width = min(15.8% of book width, 106% of book height)
  *   (the CSS clamp lower/upper pixel bounds do not apply at widget scale).
  *   Hinge = 7.8% of the left section (min 1.5 dp), spine = remainder.
@@ -45,7 +41,8 @@ import kotlin.math.min
  *   right of the book, as a small white speech bubble with a black border,
  *   bold black sans-serif text and a left-pointing caret touching the pages'
  *   fore-edge. The book is narrowed slightly to reserve the right gutter
- *   (`bubbleFont * 4.25 + 14dp`, as the approved bubble mock). The bubble is
+ *   (`bubbleFont * 3.6 + 3dp`, enough for the 3-digit percentage pill and
+ *   caret). The bubble is
  *   vertically centred on the green/cream fill boundary, clamped to 2%..98%
  *   of the pages height (it may overlap the top/bottom cover boards near the
  *   extremes and is kept inside the widget box). The inside right column now
@@ -72,20 +69,17 @@ import kotlin.math.min
  *   ratio produces at the instance's baseline width ([resizeBaselineWidthDp],
  *   captured when Width only is selected or first rendered) for the current
  *   granted cell height, while the book width, boards, pages width and text
- *   column flex with the granted widget width; the book stays centred both
- *   ways. At the same cell size where the baseline was captured the two modes
- *   are identical in height and scale; when the width changes Width only keeps
- *   that height/scale and only the width flexes. Taller/shorter cells keep the
- *   keep-aspect height cap behaviour evaluated at the baseline width.
+ *   column flex with the granted widget width. At the same cell size where
+ *   the baseline was captured the two modes are identical in height and
+ *   scale; when the width changes Width only keeps that scale and only the
+ *   width flexes.
  *
  * All values are dp / sp; bitmap density is chosen separately in
  * [bookEdgeBitmapSize].
  */
 
-internal const val BOOK_EDGE_BOOK_WIDTH_FRACTION = 0.92f
-internal const val BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION = 0.95f
-/** Book width / height floor: the 880x440 mock's book is 810x202 (4:1). */
-internal const val BOOK_EDGE_MIN_BOOK_ASPECT = 4f
+internal const val BOOK_EDGE_BOOK_WIDTH_FRACTION = 0.99f
+internal const val BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION = 0.98f
 internal const val BOOK_EDGE_COMPACT_MAX_WIDTH_DP = 150f
 internal const val BOOK_EDGE_TITLE_LINE_HEIGHT_FACTOR = 1.34f
 internal const val BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR = 1.35f
@@ -215,7 +209,7 @@ private fun bookEdgeKeepAspectFonts(widthDp: Float, heightDp: Float): BookEdgeFo
         if (compact) BOOK_EDGE_BUBBLE_COMPACT_FONT_MIN_SP else BOOK_EDGE_BUBBLE_FONT_MIN_SP,
     ).coerceAtMost(BOOK_EDGE_BUBBLE_FONT_MAX_SP)
     val bookW = bookEdgeBookWidth(w, percentFontSp)
-    val bookH = keepAspectBookHeight(w * BOOK_EDGE_BOOK_WIDTH_FRACTION, h)
+    val bookH = bookEdgeBookHeight(h)
     val leftW = keepAspectLeftWidth(bookW, bookH)
     val pagesW = (bookW - leftW - bookH * 0.062f).coerceAtLeast(1f)
     val pagesH = (bookH - 2f * bookH * 0.071f).coerceAtLeast(1f)
@@ -235,15 +229,15 @@ private fun bookEdgeKeepAspectFonts(widthDp: Float, heightDp: Float): BookEdgeFo
     )
 }
 
-/** Right gutter reserved for the outside percentage bubble (mock formula). */
-internal fun bookEdgeBubbleGutter(fontSp: Float): Float = fontSp * 4.25f + 14f
+/** Right gutter reserved for the outside percentage bubble. */
+internal fun bookEdgeBubbleGutter(fontSp: Float): Float = fontSp * 3.6f + 3f
 
 private fun bookEdgeBookWidth(widthDp: Float, bubbleFontSp: Float): Float =
     (widthDp * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
         .coerceAtLeast(widthDp * 0.25f)
 
-private fun keepAspectBookHeight(bookWidthDp: Float, heightDp: Float): Float =
-    min(heightDp * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION, bookWidthDp / BOOK_EDGE_MIN_BOOK_ASPECT)
+private fun bookEdgeBookHeight(heightDp: Float): Float =
+    heightDp * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION
 
 private fun keepAspectLeftWidth(bookWidthDp: Float, bookHeightDp: Float): Float =
     min(bookWidthDp * 0.158f, bookHeightDp * 1.06f).coerceAtMost(bookWidthDp * 0.35f)
@@ -286,15 +280,15 @@ internal fun bookEdgeLayout(
     // baseline width for the current granted height. For KEEP_ASPECT_RATIO the
     // baseline is the actual width; for WIDTH_ONLY the baseline width is fixed
     // and only the horizontal book/pages/text extents use actual `w`.
-    val baseBookW = baselineW * BOOK_EDGE_BOOK_WIDTH_FRACTION
-    val bookH = keepAspectBookHeight(baseBookW, h)
+    val bookH = bookEdgeBookHeight(h)
     val bookW = bookEdgeBookWidth(w, fonts.percentFontSp)
     val baselineBookW = bookEdgeBookWidth(baselineW, fonts.percentFontSp)
     // Width only keeps the baseline cover/spine width while the book flexes,
     // except when the granted width is so narrow that the gutter leaves less
     // than the normal 35% cap for the left section.
     val leftW = keepAspectLeftWidth(baselineBookW, bookH).coerceAtMost(bookW * 0.35f)
-    val bookLeft = (w - bookW) / 2f
+    val bookLeft = (w - bookW - bookEdgeBubbleGutter(fonts.percentFontSp))
+        .coerceAtLeast(0f) / 2f
     val bookTop = (h - bookH) / 2f
 
     val hingeW = keepAspectHingeWidth(leftW)

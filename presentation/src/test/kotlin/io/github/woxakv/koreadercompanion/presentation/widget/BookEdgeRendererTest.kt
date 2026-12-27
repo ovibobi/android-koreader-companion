@@ -49,6 +49,12 @@ class BookEdgeRendererTest {
         (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
             .coerceAtLeast(w * 0.25f)
 
+    private fun expectedBubbleCenter(l: BookEdgeLayout, clampedProgress: Float): Float {
+        val top = (l.pagesTopDp + l.pagesHeightDp * clampedProgress - l.bubbleBodyHeightDp / 2f)
+            .coerceIn(0f, (l.heightDp - l.bubbleBodyHeightDp).coerceAtLeast(0f))
+        return top + l.bubbleBodyHeightDp / 2f
+    }
+
     @Test
     fun `bitmap size stays within binder-safe caps for every size and tall grants`() {
         val cases = listOf(
@@ -127,7 +133,12 @@ class BookEdgeRendererTest {
             val label = "progress=$progress"
             assertTrue(label, l.showPercent)
             assertTrue(label, l.bubbleBodyWidthDp > 0f)
-            assertEquals(label, l.fillBottomDp, l.bubbleCenterDp, 0.001f)
+            assertEquals(
+                label,
+                expectedBubbleCenter(l, progress.coerceIn(0.02f, 0.98f)),
+                l.bubbleCenterDp,
+                0.001f,
+            )
 
             // White pill interior (text is native Glance, not baked here).
             val centerX = l.bubbleBodyLeftDp + l.bubbleBodyWidthDp * 0.5f
@@ -388,7 +399,7 @@ class BookEdgeRendererTest {
             assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, cx, midY)))
 
             // Width flexes: spine starts at bookLeft, pages end at pagesRight.
-            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.bookLeftDp - 2.5f, midY)))
+            assertTrue(label, l.bookLeftDp <= l.widthDp * 0.005f + 0.001f)
             assertEquals(
                 label,
                 0xFF,
@@ -399,9 +410,9 @@ class BookEdgeRendererTest {
             assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.pagesRightDp + 2.5f, rightProbeY)))
         }
 
-        // Direct contrast at 500x72: keep-aspect fills the height (book top
-        // ~1.8 dp) while width-only keeps the 4x1 baseline (book top 7.25 dp),
-        // so a pixel at y=3 dp is opaque only in keep-aspect.
+        // Direct contrast at 500x72: both fill the cell height, while
+        // keep-aspect scales its typography with the wider cell and width-only
+        // keeps the 250 dp baseline type.
         val keep = layout(widthDp = 500f, heightDp = 72f)
         val widthOnly = layout(
             widthDp = 500f,
@@ -409,18 +420,16 @@ class BookEdgeRendererTest {
             resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
             resizeBaselineWidthDp = 250f,
         )
-        val keepBitmap = renderBookEdgeBackground(keep, density = 2f, cover = null)
-        val widthOnlyBitmap = renderBookEdgeBackground(widthOnly, density = 2f, cover = null)
-        val x = keep.pagesLeftDp + keep.pagesWidthDp * 0.5f
-        assertEquals(0xFF, Color.alpha(pixel(keepBitmap, keep, x, 3f)))
-        assertEquals(0, Color.alpha(pixel(widthOnlyBitmap, widthOnly, x, 3f)))
+        assertEquals(keep.bookHeightDp, widthOnly.bookHeightDp, 0.001f)
+        assertEquals(72f * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION, keep.bookHeightDp, 0.001f)
+        assertTrue(keep.titleFontSp > widthOnly.titleFontSp)
     }
 
     @Test
-    fun `width only matches keep aspect height at the same cell and preserves it when narrowed`() {
-        // Owner's wide-cell case: Keep aspect ratio is ~82 dp tall at 355x109;
-        // Width only selected at that size must match it, then keep that height
-        // when the widget is narrowed to 172 dp.
+    fun `width only matches keep aspect at the same cell and keeps its cover and type scale when narrowed`() {
+        // Owner's wide-cell case: Keep aspect ratio fills the 355x109 cell;
+        // Width only selected at that size must match it, then keep that
+        // height/scale when the widget is narrowed to 172 dp.
         val wideKeep = layout(widthDp = 355f, heightDp = 109f)
         val wideWidthOnly = layout(
             widthDp = 355f,
@@ -437,9 +446,11 @@ class BookEdgeRendererTest {
         )
 
         assertEquals(wideKeep.bookHeightDp, wideWidthOnly.bookHeightDp, 0.001f)
-        assertEquals(wideKeep.bookHeightDp, 0.23f * 355f, 0.001f)
+        assertEquals(0.98f * 109f, wideKeep.bookHeightDp, 0.001f)
         assertEquals(wideWidthOnly.bookHeightDp, narrowWidthOnly.bookHeightDp, 0.001f)
-        assertTrue(narrowWidthOnly.bookHeightDp > narrowKeep.bookHeightDp * 1.5f)
+        assertEquals(narrowKeep.bookHeightDp, narrowWidthOnly.bookHeightDp, 0.001f)
+        assertTrue(narrowWidthOnly.titleFontSp > narrowKeep.titleFontSp)
+        assertTrue(narrowWidthOnly.leftWidthDp > narrowKeep.leftWidthDp * 1.5f)
         assertEquals(
             expectedBookWidth(172f, wideWidthOnly.percentFontSp),
             narrowWidthOnly.bookWidthDp,
@@ -450,29 +461,18 @@ class BookEdgeRendererTest {
         val narrowBitmap = renderBookEdgeBackground(narrowWidthOnly, density = 2f, cover = null)
         val narrowKeepBitmap = renderBookEdgeBackground(narrowKeep, density = 2f, cover = null)
         val x = narrowWidthOnly.pagesLeftDp + narrowWidthOnly.pagesWidthDp * 0.5f
-        assertTrue(wideWidthOnly.bookTopDp < narrowKeep.bookTopDp)
-        // At the shared top of the book, Width only is opaque while keep-aspect
-        // at 172 dp is still transparent (its book is much shorter).
+        // Both books fill the tall cell and render opaque pages at the probe.
         assertEquals(
             0xFF,
             Color.alpha(pixel(narrowBitmap, narrowWidthOnly, x, narrowWidthOnly.bookTopDp + 1f)),
         )
         assertEquals(
-            0,
-            Color.alpha(pixel(narrowKeepBitmap, narrowKeep, x, narrowWidthOnly.bookTopDp + 1f)),
+            0xFF,
+            Color.alpha(pixel(narrowKeepBitmap, narrowKeep, x, narrowKeep.bookTopDp + 1f)),
         )
-        // Top/bottom transparent boundaries of the wide baseline stay intact.
-        assertEquals(0, Color.alpha(pixel(wideBitmap, wideWidthOnly, x, wideWidthOnly.bookTopDp - 2f)))
         assertEquals(
-            0,
-            Color.alpha(
-                pixel(
-                    narrowBitmap,
-                    narrowWidthOnly,
-                    x,
-                    narrowWidthOnly.bookTopDp + narrowWidthOnly.bookHeightDp + 2f,
-                ),
-            ),
+            0xFF,
+            Color.alpha(pixel(wideBitmap, wideWidthOnly, x, wideWidthOnly.bookTopDp + 1f)),
         )
     }
 }
