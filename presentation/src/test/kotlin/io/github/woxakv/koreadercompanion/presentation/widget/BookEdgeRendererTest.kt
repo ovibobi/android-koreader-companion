@@ -45,6 +45,10 @@ class BookEdgeRendererTest {
         return bitmap.getPixel(x, y)
     }
 
+    private fun expectedBookWidth(w: Float, bubbleFontSp: Float): Float =
+        (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
+            .coerceAtLeast(w * 0.25f)
+
     @Test
     fun `bitmap size stays within binder-safe caps for every size and tall grants`() {
         val cases = listOf(
@@ -103,15 +107,63 @@ class BookEdgeRendererTest {
         val overhangX = l.pagesRightDp + l.overhangDp * 0.5f
         val board = pixel(bitmap, l, overhangX, l.bookTopDp + l.boardHeightDp * 0.5f)
         assertEquals(0xFF, Color.alpha(board))
-        val underOverhang = pixel(bitmap, l, overhangX, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        val underOverhang = pixel(bitmap, l, overhangX, l.pagesTopDp + l.pagesHeightDp * 0.2f)
         assertEquals(0, Color.alpha(underOverhang))
 
         // Straight right page edge: opaque just inside, transparent just outside
         // at mid-height.
-        val insideEdge = pixel(bitmap, l, l.pagesRightDp - 1.5f, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        val edgeProbeY = l.pagesTopDp + l.pagesHeightDp * 0.2f
+        val insideEdge = pixel(bitmap, l, l.pagesRightDp - 1.5f, edgeProbeY)
         assertEquals(0xFF, Color.alpha(insideEdge))
-        val outsideEdge = pixel(bitmap, l, l.pagesRightDp + 1f, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        val outsideEdge = pixel(bitmap, l, l.pagesRightDp + 1f, edgeProbeY)
         assertEquals(0, Color.alpha(outsideEdge))
+    }
+
+    @Test
+    fun `outside percentage bubble is a white pill with black border and left caret on the fill boundary`() {
+        listOf(0.22f, 0.67f, 0.96f).forEach { progress ->
+            val l = layout(progressFraction = progress)
+            val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+            val label = "progress=$progress"
+            assertTrue(label, l.showPercent)
+            assertTrue(label, l.bubbleBodyWidthDp > 0f)
+            assertEquals(label, l.fillBottomDp, l.bubbleCenterDp, 0.001f)
+
+            // White pill interior (text is native Glance, not baked here).
+            val centerX = l.bubbleBodyLeftDp + l.bubbleBodyWidthDp * 0.5f
+            val pill = pixel(bitmap, l, centerX, l.bubbleCenterDp)
+            assertEquals(label, 0xFF, Color.alpha(pill))
+            assertTrue(label, Color.red(pill) > 235 && Color.green(pill) > 235 && Color.blue(pill) > 235)
+
+            // Black border at the top edge of the pill.
+            val border = pixel(
+                bitmap,
+                l,
+                centerX,
+                l.bubbleBodyTopDp + l.bubbleBorderWidthDp * 0.2f,
+            )
+            assertTrue(label, Color.red(border) < 80 && Color.green(border) < 80 && Color.blue(border) < 80)
+
+            // Left-pointing caret: white interior halfway from apex to base.
+            val caretMid = (l.bubbleApexXDp + l.bubbleCaretBaseXDp) / 2f
+            val caret = pixel(bitmap, l, caretMid, l.bubbleCenterDp)
+            assertEquals(label, 0xFF, Color.alpha(caret))
+            assertTrue(label, Color.red(caret) > 235 && Color.green(caret) > 235 && Color.blue(caret) > 235)
+            // Apex touches the pages fore-edge.
+            assertEquals(label, l.pagesRightDp, l.bubbleApexXDp, 0.001f)
+        }
+    }
+
+    @Test
+    fun `empty state hides the outside percentage bubble`() {
+        val empty = layout(hasAuthor = false, hasTime = false, hasPages = false, showProgress = false)
+        val bitmap = renderBookEdgeBackground(empty, density = 2f, cover = null)
+        assertEquals(0f, empty.bubbleBodyWidthDp, 0.001f)
+        // Right gutter area stays transparent in the empty state.
+        val x = empty.widthDp - 2f
+        listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+            assertEquals(0, Color.alpha(pixel(bitmap, empty, x, empty.heightDp * frac)))
+        }
     }
 
     @Test
@@ -342,8 +394,9 @@ class BookEdgeRendererTest {
                 0xFF,
                 Color.alpha(pixel(bitmap, l, l.bookLeftDp + l.spineWidthDp * 0.5f, midY)),
             )
-            assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, l.pagesRightDp - 1.5f, midY)))
-            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.pagesRightDp + 2.5f, midY)))
+            val rightProbeY = l.pagesTopDp + l.pagesHeightDp * 0.2f
+            assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, l.pagesRightDp - 1.5f, rightProbeY)))
+            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.pagesRightDp + 2.5f, rightProbeY)))
         }
 
         // Direct contrast at 500x72: keep-aspect fills the height (book top
@@ -387,7 +440,11 @@ class BookEdgeRendererTest {
         assertEquals(wideKeep.bookHeightDp, 0.23f * 355f, 0.001f)
         assertEquals(wideWidthOnly.bookHeightDp, narrowWidthOnly.bookHeightDp, 0.001f)
         assertTrue(narrowWidthOnly.bookHeightDp > narrowKeep.bookHeightDp * 1.5f)
-        assertEquals(172f * BOOK_EDGE_BOOK_WIDTH_FRACTION, narrowWidthOnly.bookWidthDp, 0.001f)
+        assertEquals(
+            expectedBookWidth(172f, wideWidthOnly.percentFontSp),
+            narrowWidthOnly.bookWidthDp,
+            0.001f,
+        )
 
         val wideBitmap = renderBookEdgeBackground(wideWidthOnly, density = 2f, cover = null)
         val narrowBitmap = renderBookEdgeBackground(narrowWidthOnly, density = 2f, cover = null)

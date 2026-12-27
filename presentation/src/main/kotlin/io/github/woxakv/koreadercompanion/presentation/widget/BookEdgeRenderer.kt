@@ -84,6 +84,9 @@ internal fun renderBookEdgeBackground(
     drawSpineFrame(canvas, layout)
     drawHinge(canvas, layout)
     drawHingeShadow(canvas, layout)
+    if (layout.showPercent) {
+        drawBubble(canvas, layout)
+    }
 
     canvas.restore()
     return bitmap
@@ -1000,5 +1003,57 @@ private fun drawHingeShadow(canvas: Canvas, layout: BookEdgeLayout) {
                 intArrayOf(withAlpha(0xFF000000.toInt(), 0.35f), withAlpha(0xFF000000.toInt(), 0f)),
             ),
         ),
+    )
+}
+
+/**
+ * Outside-right percentage speech bubble: white capsule pill with a black
+ * border and a left-pointing caret whose apex touches the pages fore-edge at
+ * [BookEdgeLayout.bubbleCenterDp] (the green/cream fill boundary).
+ */
+private fun drawBubble(canvas: Canvas, layout: BookEdgeLayout) {
+    val left = layout.bubbleBodyLeftDp
+    val top = layout.bubbleBodyTopDp
+    val width = layout.bubbleBodyWidthDp
+    val height = layout.bubbleBodyHeightDp
+    if (width <= 0f || height <= 0f) return
+    val radius = min(width, height) / 2f
+    val body = Path().apply {
+        addRoundRect(
+            RectF(left, top, left + width, top + height),
+            radius,
+            radius,
+            Path.Direction.CW,
+        )
+    }
+    val cy = layout.bubbleCenterDp
+    val caretHalf = layout.bubbleCaretHalfHeightDp
+    val caretBase = layout.bubbleCaretBaseXDp
+    val caret = Path().apply {
+        moveTo(layout.bubbleApexXDp, cy)
+        lineTo(caretBase, cy - caretHalf)
+        lineTo(caretBase, cy + caretHalf)
+        close()
+    }
+    val path = Path().apply {
+        op(body, caret, Path.Op.UNION)
+    }
+
+    // box-shadow: 0 1px 2px rgba(0,0,0,.28)
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = withAlpha(0xFF000000.toInt(), 0.28f)
+        maskFilter = BlurMaskFilter(maxOf(0.5f, layout.bubbleBorderWidthDp * 1.2f), BlurMaskFilter.Blur.NORMAL)
+    }
+    canvas.save()
+    canvas.translate(0f, maxOf(0.6f, layout.bubbleBorderWidthDp))
+    canvas.drawPath(path, shadowPaint)
+    canvas.restore()
+
+    canvas.drawPath(path, fillPaint(color = 0xFFFFFFFF.toInt()))
+    canvas.drawPath(
+        path,
+        strokePaint(0xFF111111.toInt(), layout.bubbleBorderWidthDp).apply {
+            strokeJoin = Paint.Join.ROUND
+        },
     )
 }

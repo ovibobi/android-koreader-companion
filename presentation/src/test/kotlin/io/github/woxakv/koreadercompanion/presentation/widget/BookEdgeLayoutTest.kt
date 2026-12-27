@@ -45,31 +45,55 @@ class BookEdgeLayoutTest {
         assertTrue("$label: $inner > $outerEnd", inner <= outerEnd + 0.001f)
     }
 
-    private fun BookEdgeLayout.percentLineHeightDp(): Float =
-        percentFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR
+    private fun expectedBubbleFontSp(w: Float, h: Float, compact: Boolean = w < BOOK_EDGE_COMPACT_MAX_WIDTH_DP): Float =
+        maxOf(
+            minOf(w * BOOK_EDGE_BUBBLE_FONT_WIDTH_FRACTION, h * BOOK_EDGE_BUBBLE_FONT_HEIGHT_FRACTION),
+            if (compact) BOOK_EDGE_BUBBLE_COMPACT_FONT_MIN_SP else BOOK_EDGE_BUBBLE_FONT_MIN_SP,
+        ).coerceAtMost(BOOK_EDGE_BUBBLE_FONT_MAX_SP)
+
+    private fun expectedBookWidth(w: Float, bubbleFontSp: Float): Float =
+        (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
+            .coerceAtLeast(w * 0.25f)
+
+    private fun assertBubble(l: BookEdgeLayout, label: String = "") {
+        assertTrue("$label showPercent", l.showPercent)
+        assertTrue("$label body width", l.bubbleBodyWidthDp > 0f)
+        assertTrue("$label body height", l.bubbleBodyHeightDp > 0f)
+        assertTrue("$label body left", l.bubbleBodyLeftDp >= 0f)
+        assertTrue("$label body top", l.bubbleBodyTopDp >= 0f)
+        assertTrue("$label body right", l.bubbleBodyLeftDp + l.bubbleBodyWidthDp <= l.widthDp + 0.001f)
+        assertTrue("$label body bottom", l.bubbleBodyTopDp + l.bubbleBodyHeightDp <= l.heightDp + 0.001f)
+        assertTrue("$label apex left of body", l.bubbleApexXDp < l.bubbleBodyLeftDp)
+        assertTrue("$label caret base", l.bubbleCaretBaseXDp > l.bubbleApexXDp)
+        assertTrue("$label caret height", l.bubbleCaretHalfHeightDp > 0f)
+        assertEquals("$label body centre", l.bubbleBodyTopDp + l.bubbleBodyHeightDp / 2f, l.bubbleCenterDp, 0.001f)
+    }
 
     @Test
     fun `4x1 default geometry matches the approved mock proportions`() {
         val l = layout(250f, 72f, progressFraction = 0.67f)
+        val bubbleFont = expectedBubbleFontSp(250f, 72f)
+        val bookW = expectedBookWidth(250f, bubbleFont)
+        val bookLeft = (250f - bookW) / 2f
 
-        // Book: 92% of width, 4:1 aspect cap (the 880x440 mock's book aspect),
-        // vertically centered inside the transparent widget.
-        assertEquals(230f, l.bookWidthDp, 0.001f)
-        assertEquals(10f, l.bookLeftDp, 0.001f)
+        // Book: 92% of width minus the outside bubble gutter, 4:1 aspect cap
+        // (the 880x440 mock's book aspect), centred in the widget.
+        assertEquals(bookW, l.bookWidthDp, 0.001f)
+        assertEquals(bookLeft, l.bookLeftDp, 0.001f)
         assertEquals(57.5f, l.bookHeightDp, 0.001f)
         assertEquals(7.25f, l.bookTopDp, 0.001f)
 
         // Left section: min(15.8% bookW, 106% bookH); hinge 7.8% of it.
-        val left = 230f * 0.158f
+        val left = bookW * 0.158f
         assertEquals(left, l.leftWidthDp, 0.001f)
         val hinge = left * 0.078f
         assertEquals(hinge, l.hingeWidthDp, 0.001f)
         assertEquals(left - hinge, l.spineWidthDp, 0.001f)
-        assertEquals(10f + left - hinge, l.hingeLeftDp, 0.001f)
+        assertEquals(bookLeft + left - hinge, l.hingeLeftDp, 0.001f)
 
         // Cover-art panel inset 5.5% top / 5.5% right / 7.5% bottom / 7% left
         // of the leather spine.
-        assertEquals(10f + l.spineWidthDp * 0.07f, l.coverPanelLeftDp, 0.001f)
+        assertEquals(bookLeft + l.spineWidthDp * 0.07f, l.coverPanelLeftDp, 0.001f)
         assertEquals(7.25f + 57.5f * 0.055f, l.coverPanelTopDp, 0.001f)
         assertEquals(l.spineWidthDp * 0.875f, l.coverPanelWidthDp, 0.001f)
         assertEquals(57.5f * 0.87f, l.coverPanelHeightDp, 0.001f)
@@ -81,22 +105,22 @@ class BookEdgeLayoutTest {
         assertEquals(board, l.boardHeightDp, 0.001f)
         assertEquals(overhang, l.overhangDp, 0.001f)
         assertEquals(lap, l.lapDp, 0.001f)
-        assertEquals(10f + left, l.pagesLeftDp, 0.001f)
-        assertEquals(240f - overhang, l.pagesRightDp, 0.001f)
+        assertEquals(bookLeft + left, l.pagesLeftDp, 0.001f)
+        assertEquals(bookLeft + bookW - overhang, l.pagesRightDp, 0.001f)
         assertEquals(7.25f + board, l.pagesTopDp, 0.001f)
         assertEquals(7.25f + 57.5f - board, l.pagesBottomDp, 0.001f)
         assertEquals(l.pagesLeftDp - lap, l.topCoverLeftDp, 0.001f)
-        assertEquals(240f, l.topCoverLeftDp + l.topCoverWidthDp, 0.001f)
+        assertEquals(bookLeft + bookW, l.topCoverLeftDp + l.topCoverWidthDp, 0.001f)
         assertEquals(l.pagesBottomDp, l.bottomCoverTopDp, 0.001f)
 
         // Fonts from min(cqw, cqh) of the pages container (with Android floors).
         val pagesW = l.pagesWidthDp
         val pagesH = l.pagesHeightDp
-        assertEquals(minOf(pagesW * 0.046f, pagesH * 0.311f), l.titleFontSp, 0.001f)
-        assertEquals(minOf(pagesW * 0.0275f, pagesH * 0.176f), l.authorFontSp, 0.001f)
-        assertEquals(minOf(pagesW * 0.0235f, pagesH * 0.150f), l.timeFontSp, 0.001f)
-        assertEquals(minOf(pagesW * 0.069f, pagesH * 0.438f), l.percentFontSp, 0.001f)
-        assertEquals(minOf(pagesW * 0.0335f, pagesH * 0.213f), l.pagesCountFontSp, 0.001f)
+        assertEquals(maxOf(minOf(pagesW * 0.046f, pagesH * 0.311f), 8f), l.titleFontSp, 0.001f)
+        assertEquals(maxOf(minOf(pagesW * 0.0275f, pagesH * 0.176f), 4.4f), l.authorFontSp, 0.001f)
+        assertEquals(maxOf(minOf(pagesW * 0.0235f, pagesH * 0.150f), 4.2f), l.timeFontSp, 0.001f)
+        assertEquals(bubbleFont, l.percentFontSp, 0.001f)
+        assertEquals(maxOf(minOf(pagesW * 0.0335f, pagesH * 0.213f), 5.2f), l.pagesCountFontSp, 0.001f)
 
         assertTrue(l.showAuthor)
         assertTrue(l.showTime)
@@ -107,9 +131,9 @@ class BookEdgeLayoutTest {
         assertFalse(l.compact)
         assertEquals(2, l.titleMaxLines)
 
-        // Progress column: 1% left + 3.2% right padding around the measured
-        // widest content (max(percent 16, current 12, total 12) = 16 dp).
-        val expectedCol = 16f + pagesW * 0.01f + pagesW * 0.032f
+        // Inside right column holds only the page numbers (max 12 dp) plus
+        // 1% left + 3.2% right padding.
+        val expectedCol = 12f + pagesW * 0.01f + pagesW * 0.032f
         assertEquals(expectedCol, l.progressColumnWidthDp, 0.001f)
         assertEquals(l.pagesRightDp - expectedCol, l.progressColumnLeftDp, 0.001f)
         assertEquals(l.progressColumnLeftDp + pagesW * 0.01f, l.progressContentLeftDp, 0.001f)
@@ -118,40 +142,19 @@ class BookEdgeLayoutTest {
         assertEquals(0.67f, l.progressFraction, 0.001f)
         assertEquals(l.pagesTopDp + pagesH * 0.67f, l.fillBottomDp, 0.001f)
 
-        // Current page is pinned top-right, total page bottom-right, and the
-        // percentage rides the fill boundary inside its safe travel zone.
+        // Current page is pinned top-right, total page bottom-right.
         val numberLineH = l.pagesCountFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR
         assertEquals(numberLineH, l.pageNumberLineHeightDp, 0.001f)
         val cornerPad = (pagesH * 0.03f).coerceIn(0.8f, 5f)
-        val safeGap = (pagesH * 0.012f).coerceIn(0.5f, 2.5f)
-        val pctLineH = l.percentLineHeightDp()
         assertEquals(l.pagesTopDp + cornerPad, l.currentPageTopDp, 0.001f)
         assertEquals(l.pagesBottomDp - cornerPad - numberLineH, l.totalPageTopDp, 0.001f)
-        assertEquals(
-            l.pagesTopDp + cornerPad + numberLineH + safeGap + pctLineH / 2f,
-            l.percentSafeTopDp,
-            0.001f,
-        )
-        assertEquals(
-            l.pagesBottomDp - cornerPad - numberLineH - safeGap - pctLineH / 2f,
-            l.percentSafeBottomDp,
-            0.001f,
-        )
-        assertEquals(
-            l.fillBottomDp.coerceIn(l.percentSafeTopDp, l.percentSafeBottomDp),
-            l.percentCenterDp,
-            0.001f,
-        )
-        // At 67% the boundary is below the safe zone, so the percentage clamps
-        // just above the total-page number (the v9-style safe zone).
-        assertEquals(l.percentSafeBottomDp, l.percentCenterDp, 0.001f)
-        assertEquals(l.percentCenterDp - pctLineH / 2f, l.percentTopDp, 0.001f)
-        assertInside("percent top", l.percentTopDp, l.pagesTopDp, l.pagesBottomDp)
-        assertInside("percent bottom", l.percentTopDp + pctLineH, l.pagesTopDp, l.pagesBottomDp + 0.001f)
-        // Corner labels do not overlap the percentage band.
-        assertTrue(l.currentPageTopDp + numberLineH <= l.percentTopDp + 0.001f)
-        assertTrue(l.percentTopDp + pctLineH <= l.totalPageTopDp + 0.001f)
         assertTrue(l.currentPageTopDp + numberLineH <= l.totalPageTopDp + 0.001f)
+
+        // Percentage moved outside right: white speech bubble with its caret
+        // apex on the pages fore-edge, vertically centred on the fill boundary.
+        assertBubble(l, "4x1")
+        assertEquals(l.pagesRightDp, l.bubbleApexXDp, 0.001f)
+        assertEquals(l.fillBottomDp, l.bubbleCenterDp, 0.001f)
 
         // Everything stays inside the pages / widget box.
         assertInside("pages left", l.pagesLeftDp, l.bookLeftDp, l.bookLeftDp + l.bookWidthDp)
@@ -172,30 +175,40 @@ class BookEdgeLayoutTest {
             val label = "progress=$p"
             assertEquals(label, p, l.progressFraction, 0.0001f)
             assertEquals(label, l.pagesTopDp + l.pagesHeightDp * p, l.fillBottomDp, 0.001f)
-            assertTrue(label, l.percentCenterDp >= l.percentSafeTopDp - 0.001f)
-            assertTrue(label, l.percentCenterDp <= l.percentSafeBottomDp + 0.001f)
-            assertTrue(label, l.percentTopDp >= l.currentPageTopDp + l.pageNumberLineHeightDp - 0.001f)
-            assertTrue(
+            assertBubble(l, label)
+            assertEquals(label, l.pagesRightDp, l.bubbleApexXDp, 0.001f)
+            val clamped = p.coerceIn(0.02f, 0.98f)
+            assertEquals(
                 label,
-                l.percentTopDp + l.percentLineHeightDp() <= l.totalPageTopDp + 0.001f,
+                l.pagesTopDp + l.pagesHeightDp * clamped,
+                l.bubbleCenterDp,
+                0.001f,
             )
         }
 
-        // Clamped at the ends and free to ride the boundary in the middle.
-        assertEquals(layouts.first().percentSafeTopDp, layouts.first().percentCenterDp, 0.001f)
-        assertEquals(layouts.last().percentSafeBottomDp, layouts.last().percentCenterDp, 0.001f)
+        // Clamped 2%..98% of the pages height at the ends and free to ride the
+        // fill boundary in the middle.
+        assertEquals(
+            layouts.first().pagesTopDp + layouts.first().pagesHeightDp * 0.02f,
+            layouts.first().bubbleCenterDp,
+            0.001f,
+        )
+        assertEquals(
+            layouts.last().pagesTopDp + layouts.last().pagesHeightDp * 0.98f,
+            layouts.last().bubbleCenterDp,
+            0.001f,
+        )
         val half = layouts[progressValues.indexOf(0.5f)]
-        assertTrue(half.fillBottomDp in half.percentSafeTopDp..half.percentSafeBottomDp)
-        assertEquals(half.fillBottomDp, half.percentCenterDp, 0.001f)
+        assertEquals(half.fillBottomDp, half.bubbleCenterDp, 0.001f)
 
         // Monotonic non-decreasing travel with reading progress.
         layouts.zipWithNext { a, b ->
             assertTrue(
                 "progress ${a.progressFraction} -> ${b.progressFraction}",
-                b.percentCenterDp >= a.percentCenterDp - 0.001f,
+                b.bubbleCenterDp >= a.bubbleCenterDp - 0.001f,
             )
         }
-        assertTrue(layouts.last().percentCenterDp > layouts.first().percentCenterDp)
+        assertTrue(layouts.last().bubbleCenterDp > layouts.first().bubbleCenterDp)
         // Progress is clamped defensively into 0..1.
         assertEquals(0f, layout(250f, 72f, progressFraction = -0.5f).progressFraction, 0.001f)
         assertEquals(1f, layout(250f, 72f, progressFraction = 1.7f).progressFraction, 0.001f)
@@ -205,8 +218,9 @@ class BookEdgeLayoutTest {
     fun `floor 40dp height keeps all fields and clamps title to one line`() {
         val l = layout(250f, 40f)
 
-        // Height-limited: book 38 dp tall (95% of 40), width still 230 dp.
-        assertEquals(230f, l.bookWidthDp, 0.001f)
+        // Height-limited: book 38 dp tall (95% of 40), width still 92% minus
+        // the bubble gutter.
+        assertEquals(expectedBookWidth(250f, expectedBubbleFontSp(250f, 40f)), l.bookWidthDp, 0.001f)
         assertEquals(38f, l.bookHeightDp, 0.001f)
         assertEquals(1f, l.bookTopDp, 0.001f)
         assertTrue(l.titleFontSp >= 8f)
@@ -221,16 +235,11 @@ class BookEdgeLayoutTest {
         assertTrue(l.showTotalPage)
         assertTrue(l.showRibbon)
         assertTrue(l.textBlockHeightDp <= l.pagesHeightDp + 0.001f)
-        assertInside("percent top", l.percentTopDp, l.pagesTopDp, l.pagesBottomDp)
-        assertInside(
-            "percent bottom",
-            l.percentTopDp + l.percentLineHeightDp(),
-            l.pagesTopDp,
-            l.pagesBottomDp + 0.001f,
-        )
+        assertBubble(l, "40dp")
         assertInside("current page top", l.currentPageTopDp, l.pagesTopDp, l.pagesBottomDp)
         assertInside("total page top", l.totalPageTopDp, l.pagesTopDp, l.pagesBottomDp)
         assertEquals(l.pagesTopDp + l.pagesHeightDp * 0.67f, l.fillBottomDp, 0.001f)
+        assertEquals(l.fillBottomDp, l.bubbleCenterDp, 0.001f)
     }
 
     @Test
@@ -243,14 +252,18 @@ class BookEdgeLayoutTest {
             totalPageTextWidthDp = 28f,
         )
 
-        assertEquals(460f, l.bookWidthDp, 0.001f)
+        assertEquals(
+            expectedBookWidth(500f, expectedBubbleFontSp(500f, 72f)),
+            l.bookWidthDp,
+            0.001f,
+        )
         // 95% of 72 = 68.4 < bookW/4 = 115 -> height-limited.
         assertEquals(68.4f, l.bookHeightDp, 0.001f)
         val pagesW = l.pagesWidthDp
         val pagesH = l.pagesHeightDp
-        // Percent is height-term bound at 500x72 (43.8% pagesH < 6.9% pagesW).
-        assertEquals(pagesH * 0.438f, l.percentFontSp, 0.001f)
-        assertTrue(l.percentFontSp > 24f)
+        // The outside bubble uses the mock viewport terms, hitting its
+        // legibility floor at 500x72.
+        assertEquals(10.5f, l.percentFontSp, 0.001f)
         assertEquals(minOf(pagesW * 0.046f, pagesH * 0.311f), l.titleFontSp, 0.001f)
         assertTrue(l.titleFontSp > 15f)
         // Cap: progress column may use at most 45% of pages width.
@@ -281,10 +294,8 @@ class BookEdgeLayoutTest {
         // 2x1 is still fully contained in the widget.
         assertTrue(l.textWidthDp > 0f)
         assertTrue(l.progressColumnWidthDp > 0f)
-        // Without corner page numbers the percentage can still travel between
-        // the small corner margins (limited by its own large line box).
-        assertTrue(l.percentSafeBottomDp - l.percentSafeTopDp > l.pagesHeightDp * 0.25f)
-        assertTrue(l.percentTopDp + l.percentLineHeightDp() <= l.pagesBottomDp + 0.001f)
+        assertBubble(l, "2x1")
+        assertEquals(l.fillBottomDp, l.bubbleCenterDp, 0.001f)
     }
 
     @Test
@@ -302,9 +313,10 @@ class BookEdgeLayoutTest {
             assertTrue(label, l.textBlockHeightDp <= l.pagesHeightDp + 0.001f)
             assertInside("$label text top", l.textTopDp, l.pagesTopDp, l.pagesBottomDp)
             assertInside("$label text bottom", l.textTopDp + l.textBlockHeightDp, l.pagesTopDp, l.pagesBottomDp + 0.001f)
-            assertInside("$label percent top", l.percentTopDp, l.pagesTopDp, l.pagesBottomDp)
-            assertTrue(label, l.percentTopDp + l.percentLineHeightDp() <= l.totalPageTopDp + 0.001f)
-            assertTrue(label, l.currentPageTopDp + l.pageNumberLineHeightDp <= l.percentTopDp + 0.001f)
+            assertBubble(l, label)
+            assertEquals(label, l.pagesRightDp, l.bubbleApexXDp, 0.001f)
+            assertEquals(label, l.fillBottomDp, l.bubbleCenterDp, 0.001f)
+            assertTrue(label, l.currentPageTopDp + l.pageNumberLineHeightDp <= l.totalPageTopDp + 0.001f)
             assertInside("$label total page", l.totalPageTopDp + l.pageNumberLineHeightDp, l.pagesTopDp, l.pagesBottomDp + 0.001f)
         }
     }
@@ -339,11 +351,10 @@ class BookEdgeLayoutTest {
         // A narrower progress column gives the text more room.
         assertTrue(withoutPages.progressColumnWidthDp <= withPages.progressColumnWidthDp)
         assertTrue(withoutPages.textWidthDp >= withPages.textWidthDp)
-        // No corner labels -> wider percentage safe travel zone.
-        assertTrue(
-            withoutPages.percentSafeBottomDp - withoutPages.percentSafeTopDp >=
-                withPages.percentSafeBottomDp - withPages.percentSafeTopDp,
-        )
+        // The outside bubble geometry is independent of the corner labels.
+        assertBubble(withoutPages, "no pages")
+        assertEquals(withPages.bubbleCenterDp, withoutPages.bubbleCenterDp, 0.001f)
+        assertEquals(withPages.bubbleBodyLeftDp, withoutPages.bubbleBodyLeftDp, 0.001f)
     }
 
     @Test
@@ -371,6 +382,7 @@ class BookEdgeLayoutTest {
         assertTrue(empty.textLeftDp >= empty.pagesLeftDp)
         assertTrue(empty.textLeftDp + empty.textWidthDp <= empty.pagesRightDp + 0.001f)
         assertTrue(empty.textBlockHeightDp <= empty.pagesHeightDp + 0.001f)
+        assertEquals(0f, empty.bubbleBodyWidthDp, 0.001f)
     }
 
     @Test
@@ -508,8 +520,13 @@ class BookEdgeLayoutTest {
             assertTrue(label, l.percentFontSp > 0f)
             assertTrue(label, l.progressContentWidthDp > 0f)
             assertTrue(label, l.titleFontSp.isFinite())
-            assertTrue(label, l.percentCenterDp.isFinite())
-            assertTrue(label, l.percentSafeBottomDp >= l.percentSafeTopDp - 0.001f)
+            assertTrue(label, l.bubbleCenterDp.isFinite())
+            assertTrue(label, l.bubbleBodyWidthDp.isFinite())
+            assertTrue(label, l.bubbleBodyLeftDp >= 0f)
+            assertTrue(label, l.bubbleBodyTopDp >= 0f)
+            if (l.bubbleBodyWidthDp <= l.widthDp) {
+                assertTrue(label, l.bubbleBodyLeftDp + l.bubbleBodyWidthDp <= l.widthDp + 0.001f)
+            }
             assertTrue(label, l.booksHeightSanity())
         }
     }
@@ -582,7 +599,7 @@ class BookEdgeLayoutTest {
 
         val huge = bookEdgeFonts(1200f, 400f)
         assertEquals(24f, huge.titleFontSp, 0.001f)
-        assertEquals(34f, huge.percentFontSp, 0.001f)
+        assertEquals(23.2f, huge.percentFontSp, 0.001f)
         assertEquals(13f, huge.authorFontSp, 0.001f)
         assertEquals(11f, huge.timeFontSp, 0.001f)
         assertEquals(16f, huge.pagesCountFontSp, 0.001f)
@@ -597,12 +614,11 @@ class BookEdgeLayoutTest {
         assertEquals(1, large.titleMaxLines)
         assertTrue(large.textBlockHeightDp <= large.pagesHeightDp + 0.001f)
         assertTrue(large.textTopDp >= large.pagesTopDp - 0.001f)
-        assertTrue(large.percentTopDp >= large.pagesTopDp - 0.001f)
         assertTrue(large.textBlockHeightDp <= normal.pagesHeightDp)
-        // Larger corner numbers and percentage still keep the percent inside
-        // the pages and non-overlapping with the corner labels.
-        assertTrue(large.percentTopDp + large.percentLineHeightDp() <= large.totalPageTopDp + 0.001f)
-        assertTrue(large.currentPageTopDp + large.pageNumberLineHeightDp <= large.percentTopDp + 0.001f)
+        // The bubble grows with the system font but still stays inside the
+        // widget and centred on the fill boundary.
+        assertBubble(large, "large font")
+        assertEquals(large.fillBottomDp, large.bubbleCenterDp, 0.001f)
     }
 
     @Test
@@ -639,8 +655,9 @@ class BookEdgeLayoutTest {
         assertEquals(keep.showTime, widthOnly.showTime)
         assertEquals(keep.showCurrentPage, widthOnly.showCurrentPage)
         assertEquals(keep.showTotalPage, widthOnly.showTotalPage)
-        assertEquals(keep.percentTopDp, widthOnly.percentTopDp, 0.001f)
-        assertEquals(keep.percentCenterDp, widthOnly.percentCenterDp, 0.001f)
+        assertEquals(keep.bubbleBodyTopDp, widthOnly.bubbleBodyTopDp, 0.001f)
+        assertEquals(keep.bubbleCenterDp, widthOnly.bubbleCenterDp, 0.001f)
+        assertEquals(keep.bubbleBodyLeftDp, widthOnly.bubbleBodyLeftDp, 0.001f)
     }
 
     @Test
@@ -667,7 +684,12 @@ class BookEdgeLayoutTest {
             val label = "${w}x$h"
 
             // Width flexes: book and pages grow with the granted width.
-            assertEquals(label, w * BOOK_EDGE_BOOK_WIDTH_FRACTION, l.bookWidthDp, 0.001f)
+            assertEquals(
+                label,
+                expectedBookWidth(w, reference.percentFontSp),
+                l.bookWidthDp,
+                0.001f,
+            )
             assertEquals(label, (w - l.bookWidthDp) / 2f + l.leftWidthDp, l.pagesLeftDp, 0.001f)
             assertEquals(
                 label,
@@ -675,7 +697,14 @@ class BookEdgeLayoutTest {
                 l.pagesRightDp,
                 0.001f,
             )
-            assertEquals(label, reference.leftWidthDp, l.leftWidthDp, 0.001f)
+            val expectedLeft = reference.leftWidthDp.coerceAtMost(l.bookWidthDp * 0.35f)
+            assertEquals(label, expectedLeft, l.leftWidthDp, 0.001f)
+            val expectedHinge = (expectedLeft * 0.078f)
+                .coerceAtLeast(minOf(1.5f, expectedLeft * 0.25f))
+                .coerceAtMost(expectedLeft * 0.25f)
+            assertEquals(label, expectedHinge, l.hingeWidthDp, 0.001f)
+            assertEquals(label, expectedLeft - expectedHinge, l.spineWidthDp, 0.001f)
+            assertEquals(label, (expectedLeft - expectedHinge) * 0.875f, l.coverPanelWidthDp, 0.001f)
             assertEquals(label, (l.pagesRightDp - l.pagesLeftDp), l.pagesWidthDp, 0.001f)
             if (w > 250f) {
                 assertTrue(label, l.pagesWidthDp > reference.pagesWidthDp)
@@ -685,9 +714,6 @@ class BookEdgeLayoutTest {
 
             // Height/cover/fonts stay at the 4x1 / 72 dp baseline.
             assertEquals(label, reference.bookHeightDp, l.bookHeightDp, 0.001f)
-            assertEquals(label, reference.hingeWidthDp, l.hingeWidthDp, 0.001f)
-            assertEquals(label, reference.spineWidthDp, l.spineWidthDp, 0.001f)
-            assertEquals(label, reference.coverPanelWidthDp, l.coverPanelWidthDp, 0.001f)
             assertEquals(label, reference.coverPanelHeightDp, l.coverPanelHeightDp, 0.001f)
             assertEquals(label, reference.boardHeightDp, l.boardHeightDp, 0.001f)
             assertEquals(label, reference.overhangDp, l.overhangDp, 0.001f)
@@ -723,7 +749,7 @@ class BookEdgeLayoutTest {
             assertTrue(label, l.textBlockHeightDp <= l.pagesHeightDp + 0.001f)
             assertTrue(label, l.textWidthDp > 0f)
             assertTrue(label, l.booksHeightSanity())
-            assertInside(label + " percent", l.percentTopDp, l.pagesTopDp, l.pagesBottomDp)
+            assertBubble(l, label)
         }
     }
 
@@ -751,7 +777,7 @@ class BookEdgeLayoutTest {
         assertInside("text left", l.textLeftDp, l.pagesLeftDp, l.pagesRightDp)
         assertInside("progress", l.progressContentLeftDp, l.pagesLeftDp, l.pagesRightDp)
         assertTrue(l.progressContentLeftDp + l.progressContentWidthDp <= l.pagesRightDp + 0.001f)
-        assertInside("percent", l.percentTopDp, l.pagesTopDp, l.pagesBottomDp)
+        assertBubble(l, "width only 2x1")
         assertTrue(l.titleMaxLines in 1..2)
         assertTrue(l.booksHeightSanity())
     }
@@ -787,7 +813,7 @@ class BookEdgeLayoutTest {
         assertTrue(floor.bookTopDp + floor.bookHeightDp <= 40f + 0.001f)
         assertTrue(floor.textBlockHeightDp <= floor.pagesHeightDp + 0.001f)
         assertTrue(floor.titleMaxLines in 1..2)
-        assertInside("percent", floor.percentTopDp, floor.pagesTopDp, floor.pagesBottomDp)
+        assertBubble(floor, "width only floor")
         assertTrue(floor.booksHeightSanity())
 
         val narrowed = layout(
@@ -798,7 +824,11 @@ class BookEdgeLayoutTest {
         )
         assertEquals(floor.bookHeightDp, narrowed.bookHeightDp, 0.001f)
         assertEquals(floor.titleFontSp, narrowed.titleFontSp, 0.001f)
-        assertEquals(180f * BOOK_EDGE_BOOK_WIDTH_FRACTION, narrowed.bookWidthDp, 0.001f)
+        assertEquals(
+            expectedBookWidth(180f, floor.percentFontSp),
+            narrowed.bookWidthDp,
+            0.001f,
+        )
         assertTrue(narrowed.booksHeightSanity())
     }
 
@@ -862,10 +892,14 @@ class BookEdgeLayoutTest {
             )
             val label = "${w}x$h vs ${baselineW}x$h"
             assertEquals(label, baselineKeep.bookHeightDp, l.bookHeightDp, 0.001f)
-            assertEquals(label, baselineKeep.leftWidthDp, l.leftWidthDp, 0.001f)
-            assertEquals(label, baselineKeep.hingeWidthDp, l.hingeWidthDp, 0.001f)
-            assertEquals(label, baselineKeep.spineWidthDp, l.spineWidthDp, 0.001f)
-            assertEquals(label, baselineKeep.coverPanelWidthDp, l.coverPanelWidthDp, 0.001f)
+            val expectedLeft = baselineKeep.leftWidthDp.coerceAtMost(l.bookWidthDp * 0.35f)
+            val expectedHinge = (expectedLeft * 0.078f)
+                .coerceAtLeast(minOf(1.5f, expectedLeft * 0.25f))
+                .coerceAtMost(expectedLeft * 0.25f)
+            assertEquals(label, expectedLeft, l.leftWidthDp, 0.001f)
+            assertEquals(label, expectedHinge, l.hingeWidthDp, 0.001f)
+            assertEquals(label, expectedLeft - expectedHinge, l.spineWidthDp, 0.001f)
+            assertEquals(label, (expectedLeft - expectedHinge) * 0.875f, l.coverPanelWidthDp, 0.001f)
             assertEquals(label, baselineKeep.coverPanelHeightDp, l.coverPanelHeightDp, 0.001f)
             assertEquals(label, baselineKeep.boardHeightDp, l.boardHeightDp, 0.001f)
             assertEquals(label, baselineKeep.overhangDp, l.overhangDp, 0.001f)
@@ -882,7 +916,12 @@ class BookEdgeLayoutTest {
             assertEquals(label, baselineKeep.compact, l.compact)
             assertEquals(label, baselineKeep.textBlockHeightDp, l.textBlockHeightDp, 0.001f)
             // Width flexes with the granted cell; vertical position stays centred.
-            assertEquals(label, w * BOOK_EDGE_BOOK_WIDTH_FRACTION, l.bookWidthDp, 0.001f)
+            assertEquals(
+                label,
+                expectedBookWidth(w, baselineKeep.percentFontSp),
+                l.bookWidthDp,
+                0.001f,
+            )
             assertEquals(label, (w - l.bookWidthDp) / 2f, l.bookLeftDp, 0.001f)
             assertEquals(label, (h - baselineKeep.bookHeightDp) / 2f, l.bookTopDp, 0.001f)
             assertEquals(label, l.bookLeftDp + l.leftWidthDp, l.pagesLeftDp, 0.001f)
@@ -896,7 +935,7 @@ class BookEdgeLayoutTest {
             assertTrue(label, l.textWidthDp > 0f)
             assertTrue(label, l.textBlockHeightDp <= l.pagesHeightDp + 0.001f)
             assertTrue(label, l.booksHeightSanity())
-            assertInside(label + " percent", l.percentTopDp, l.pagesTopDp, l.pagesBottomDp)
+            assertBubble(l, label)
         }
 
         // Also verify the height-limited short-cell regime from the owner's
@@ -913,7 +952,11 @@ class BookEdgeLayoutTest {
         assertEquals(shortKeep.bookHeightDp, shortNarrow.bookHeightDp, 0.001f)
         assertEquals(shortKeep.titleFontSp, shortNarrow.titleFontSp, 0.001f)
         assertEquals(shortKeep.percentFontSp, shortNarrow.percentFontSp, 0.001f)
-        assertEquals(172f * BOOK_EDGE_BOOK_WIDTH_FRACTION, shortNarrow.bookWidthDp, 0.001f)
+        assertEquals(
+            expectedBookWidth(172f, shortKeep.percentFontSp),
+            shortNarrow.bookWidthDp,
+            0.001f,
+        )
         assertTrue(shortKeep.titleFontSp > 8.74f)
         assertTrue(shortNarrow.booksHeightSanity())
     }
