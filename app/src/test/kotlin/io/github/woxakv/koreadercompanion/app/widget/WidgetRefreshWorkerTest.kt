@@ -8,19 +8,14 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import io.github.woxakv.koreadercompanion.core.result.Try
 import io.github.woxakv.koreadercompanion.domain.error.KoreaderError
-import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import io.github.woxakv.koreadercompanion.domain.model.CurrentBook
 import io.github.woxakv.koreadercompanion.domain.model.DailyReadingStat
 import io.github.woxakv.koreadercompanion.domain.model.ReadingProgress
 import io.github.woxakv.koreadercompanion.domain.model.StatsSourceFilter
 import io.github.woxakv.koreadercompanion.domain.repository.CurrentBookRepository
-import io.github.woxakv.koreadercompanion.domain.repository.BookEdgeResizeSettingsRepository
 import io.github.woxakv.koreadercompanion.domain.repository.ReadingStatsRepository
 import io.github.woxakv.koreadercompanion.domain.repository.StatsFilterRepository
 import io.github.woxakv.koreadercompanion.domain.usecase.GetCurrentBookUseCase
-import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeModeUseCase
-import io.github.woxakv.koreadercompanion.domain.usecase.GetBookEdgeResizeBaselineUseCase
-import io.github.woxakv.koreadercompanion.domain.usecase.SetBookEdgeResizeBaselineUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMergedDailyReadingStatsUseCase
 import io.github.woxakv.koreadercompanion.domain.usecase.GetMihonCurrentBookUseCase
@@ -74,52 +69,12 @@ class WidgetRefreshWorkerTest {
     private val fakeMihonCurrentBookUseCase = GetMihonCurrentBookUseCase(object : CurrentBookRepository {
         override suspend fun getCurrentBook(): Try<CurrentBook> = Try.Failure(KoreaderError.PermissionNotGranted)
     })
-    private val fakeBookEdgeResizeModeUseCase = GetBookEdgeResizeModeUseCase(
-        object : BookEdgeResizeSettingsRepository {
-            override suspend fun getResizeMode(appWidgetId: Int): BookEdgeResizeMode =
-                BookEdgeResizeMode.DEFAULT
-
-            override suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) = Unit
-
-            override suspend fun getResizeBaselineWidth(appWidgetId: Int): Float? = null
-
-            override suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?) = Unit
-        },
-    )
-    private val fakeBookEdgeResizeBaselineUseCase = GetBookEdgeResizeBaselineUseCase(
-        object : BookEdgeResizeSettingsRepository {
-            override suspend fun getResizeMode(appWidgetId: Int): BookEdgeResizeMode =
-                BookEdgeResizeMode.DEFAULT
-
-            override suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) = Unit
-
-            override suspend fun getResizeBaselineWidth(appWidgetId: Int): Float? = null
-
-            override suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?) = Unit
-        },
-    )
-    private val fakeSetBookEdgeResizeBaselineUseCase = SetBookEdgeResizeBaselineUseCase(
-        object : BookEdgeResizeSettingsRepository {
-            override suspend fun getResizeMode(appWidgetId: Int): BookEdgeResizeMode =
-                BookEdgeResizeMode.DEFAULT
-
-            override suspend fun setResizeMode(appWidgetId: Int, mode: BookEdgeResizeMode) = Unit
-
-            override suspend fun getResizeBaselineWidth(appWidgetId: Int): Float? = null
-
-            override suspend fun setResizeBaselineWidth(appWidgetId: Int, widthDp: Float?) = Unit
-        },
-    )
-
     private fun buildWorker(
         getCurrentBook: GetCurrentBookUseCase,
         getReadingStatsSummary: GetReadingStatsSummaryUseCase = GetReadingStatsSummaryUseCase(fakeDailyStatsUseCase),
         getMergedDailyReadingStats: GetMergedDailyReadingStatsUseCase = fakeMergedDailyStatsUseCase,
         getStatsSourceFilter: GetStatsSourceFilterUseCase = fakeStatsSourceFilterUseCase,
         getMihonCurrentBook: GetMihonCurrentBookUseCase = fakeMihonCurrentBookUseCase,
-        getBookEdgeResizeMode: GetBookEdgeResizeModeUseCase = fakeBookEdgeResizeModeUseCase,
-        getBookEdgeResizeBaseline: GetBookEdgeResizeBaselineUseCase = fakeBookEdgeResizeBaselineUseCase,
-        setBookEdgeResizeBaseline: SetBookEdgeResizeBaselineUseCase = fakeSetBookEdgeResizeBaselineUseCase,
     ): WidgetRefreshWorker {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val refresher = WidgetRefresher(
@@ -129,9 +84,6 @@ class WidgetRefreshWorkerTest {
             getMergedDailyReadingStats,
             getStatsSourceFilter,
             getMihonCurrentBook,
-            getBookEdgeResizeMode,
-            getBookEdgeResizeBaseline,
-            setBookEdgeResizeBaseline,
         )
         val factory = object : WorkerFactory() {
             override fun createWorker(

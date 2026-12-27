@@ -2,7 +2,6 @@ package io.github.woxakv.koreadercompanion.presentation.widget
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,8 +21,6 @@ class BookEdgeRendererTest {
         hasPages: Boolean = true,
         progressFraction: Float = 0.67f,
         showProgress: Boolean = true,
-        resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
-        resizeBaselineWidthDp: Float = widthDp,
     ): BookEdgeLayout = bookEdgeLayout(
         widthDp = widthDp,
         heightDp = heightDp,
@@ -35,8 +32,6 @@ class BookEdgeRendererTest {
         totalPageTextWidthDp = 12f,
         progressFraction = progressFraction,
         showProgress = showProgress,
-        resizeMode = resizeMode,
-        resizeBaselineWidthDp = resizeBaselineWidthDp,
     )
 
     private fun pixel(bitmap: Bitmap, layout: BookEdgeLayout, xDp: Float, yDp: Float): Int {
@@ -360,26 +355,32 @@ class BookEdgeRendererTest {
     }
 
     @Test
-    fun `width only renders a stretched-width fixed-height book across widths and tall cells`() {
+    fun `full-cell book renders across widths and tall cells`() {
+        val reference = layout(widthDp = 250f, heightDp = 72f)
         val layouts = listOf(
-            layout(widthDp = 110f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
-            layout(widthDp = 250f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
-            layout(widthDp = 500f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
-            layout(
-                widthDp = 266f,
-                heightDp = 109f,
-                resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-                resizeBaselineWidthDp = 250f,
-            ),
+            layout(widthDp = 110f, heightDp = 72f),
+            reference,
+            layout(widthDp = 500f, heightDp = 72f),
+            layout(widthDp = 266f, heightDp = 109f),
         )
         layouts.forEach { l ->
             val label = "${l.widthDp}x${l.heightDp}"
+            assertEquals(label, l.heightDp * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION, l.bookHeightDp, 0.001f)
+            val expectedFonts = bookEdgeFonts(l.heightDp)
+            assertEquals(label, expectedFonts.titleFontSp, l.titleFontSp, 0.001f)
+            assertEquals(label, expectedFonts.percentFontSp, l.percentFontSp, 0.001f)
+            assertEquals(label, (l.heightDp - l.bookHeightDp) / 2f, l.bookTopDp, 0.001f)
+            assertEquals(
+                label,
+                expectedBookWidth(l.widthDp, l.percentFontSp),
+                l.bookWidthDp,
+                0.001f,
+            )
+
             val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
             val cx = l.pagesLeftDp + l.pagesWidthDp * 0.5f
             val midY = l.bookTopDp + l.bookHeightDp * 0.5f
 
-            // Fixed-height book vertically centred: opaque covers at the
-            // baseline top/bottom, transparent just outside them.
             if (l.bookTopDp >= 3f) {
                 assertEquals(label, 0, Color.alpha(pixel(bitmap, l, cx, l.bookTopDp - 2.5f)))
             }
@@ -409,70 +410,5 @@ class BookEdgeRendererTest {
             assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, l.pagesRightDp - 1.5f, rightProbeY)))
             assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.pagesRightDp + 2.5f, rightProbeY)))
         }
-
-        // Direct contrast at 500x72: both fill the cell height, while
-        // keep-aspect scales its typography with the wider cell and width-only
-        // keeps the 250 dp baseline type.
-        val keep = layout(widthDp = 500f, heightDp = 72f)
-        val widthOnly = layout(
-            widthDp = 500f,
-            heightDp = 72f,
-            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-            resizeBaselineWidthDp = 250f,
-        )
-        assertEquals(keep.bookHeightDp, widthOnly.bookHeightDp, 0.001f)
-        assertEquals(72f * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION, keep.bookHeightDp, 0.001f)
-        assertTrue(keep.titleFontSp > widthOnly.titleFontSp)
-    }
-
-    @Test
-    fun `width only matches keep aspect at the same cell and keeps its cover and type scale when narrowed`() {
-        // Owner's wide-cell case: Keep aspect ratio fills the 355x109 cell;
-        // Width only selected at that size must match it, then keep that
-        // height/scale when the widget is narrowed to 172 dp.
-        val wideKeep = layout(widthDp = 355f, heightDp = 109f)
-        val wideWidthOnly = layout(
-            widthDp = 355f,
-            heightDp = 109f,
-            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-            resizeBaselineWidthDp = 355f,
-        )
-        val narrowKeep = layout(widthDp = 172f, heightDp = 109f)
-        val narrowWidthOnly = layout(
-            widthDp = 172f,
-            heightDp = 109f,
-            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-            resizeBaselineWidthDp = 355f,
-        )
-
-        assertEquals(wideKeep.bookHeightDp, wideWidthOnly.bookHeightDp, 0.001f)
-        assertEquals(0.98f * 109f, wideKeep.bookHeightDp, 0.001f)
-        assertEquals(wideWidthOnly.bookHeightDp, narrowWidthOnly.bookHeightDp, 0.001f)
-        assertEquals(narrowKeep.bookHeightDp, narrowWidthOnly.bookHeightDp, 0.001f)
-        assertTrue(narrowWidthOnly.titleFontSp > narrowKeep.titleFontSp)
-        assertTrue(narrowWidthOnly.leftWidthDp > narrowKeep.leftWidthDp * 1.5f)
-        assertEquals(
-            expectedBookWidth(172f, wideWidthOnly.percentFontSp),
-            narrowWidthOnly.bookWidthDp,
-            0.001f,
-        )
-
-        val wideBitmap = renderBookEdgeBackground(wideWidthOnly, density = 2f, cover = null)
-        val narrowBitmap = renderBookEdgeBackground(narrowWidthOnly, density = 2f, cover = null)
-        val narrowKeepBitmap = renderBookEdgeBackground(narrowKeep, density = 2f, cover = null)
-        val x = narrowWidthOnly.pagesLeftDp + narrowWidthOnly.pagesWidthDp * 0.5f
-        // Both books fill the tall cell and render opaque pages at the probe.
-        assertEquals(
-            0xFF,
-            Color.alpha(pixel(narrowBitmap, narrowWidthOnly, x, narrowWidthOnly.bookTopDp + 1f)),
-        )
-        assertEquals(
-            0xFF,
-            Color.alpha(pixel(narrowKeepBitmap, narrowKeep, x, narrowKeep.bookTopDp + 1f)),
-        )
-        assertEquals(
-            0xFF,
-            Color.alpha(pixel(wideBitmap, wideWidthOnly, x, wideWidthOnly.bookTopDp + 1f)),
-        )
     }
 }

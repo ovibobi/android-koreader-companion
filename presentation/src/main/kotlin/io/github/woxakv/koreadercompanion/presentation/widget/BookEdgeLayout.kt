@@ -1,6 +1,5 @@
 package io.github.woxakv.koreadercompanion.presentation.widget
 
-import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.min
@@ -18,9 +17,12 @@ import kotlin.math.min
  * columns / fonts) are translated directly from the CSS container-query and
  * percentage values:
  *
- * - Book: fills the granted cell minus 1% breathing space and the right bubble
- *   gutter, anchored near the left edge; height fills 98% of the granted
- *   height (no aspect-ratio letterboxing), vertically centred.
+ * - Book: fills the granted cell minus the small 1% breathing space, the
+ *   bottom/top 2% margin and the right bubble gutter. Height scales with the
+ *   granted cell height; width flexes with the granted width while height,
+ *   typography, cover/spine, boards, pages height, ribbon and bubble scale
+ *   stay tied to the granted height (baseline width
+ *   [BOOK_EDGE_BASELINE_WIDTH_DP] for type/cover scale).
  * - Left section: width = min(15.8% of book width, 106% of book height)
  *   (the CSS clamp lower/upper pixel bounds do not apply at widget scale).
  *   Hinge = 7.8% of the left section (min 1.5 dp), spine = remainder.
@@ -29,8 +31,8 @@ import kotlin.math.min
  *   6.2%, board lap under the hinge = 1.1%. Pages fill the space between the
  *   boards up to `bookRight - overhang` (straight fore-edge).
  * - Fonts mirror `clamp(..., min(cqw, cqh), ...)` as a min of the width and
- *   height proportional terms, with small legibility floors for Android's
- *   serif (`Noto Serif`) at 3x1 / 40 dp floor; 2x1 uses a compact policy.
+ *   height proportional terms at the fixed 4x1 baseline, with small
+ *   legibility floors for Android's serif (`Noto Serif`).
  * - Pages layout mirrors the HTML flex row:
  *   `page-text (flex: 1)` | `ribbon (height 45% pagesH, aspect .72)` |
  *   `inside-progress (content-sized)`, with the same percentage paddings and
@@ -56,23 +58,9 @@ import kotlin.math.min
  *   fixed at the bottom-right (the compact v9 edge-bar arrangement, moved
  *   into the right side of the page block). The old combined "current /
  *   total" line under the percentage is gone.
- * - Missing author/time/pages are omitted (Mihon etc.); 2x1 (< 150 dp wide)
- *   is a compact policy (title + percentage + ribbon, omitting author, time
- *   and page numbers), matching the concept README's 2x1 compact table.
+ * - Missing author/time/pages are omitted (Mihon etc.).
  * - Empty state (`showProgress = false`) hides ribbon and progress column so
  *   the setup message can use the full page width.
- * - Per-instance resize mode ([BookEdgeResizeMode], saved per appWidgetId and
- *   chosen in the widget's own configuration Activity):
- *   [BookEdgeResizeMode.KEEP_ASPECT_RATIO] is the original behaviour above.
- *   [BookEdgeResizeMode.WIDTH_ONLY] freezes the vertical scale, typography,
- *   spine/cover panel, boards, pages height and ribbon to what Keep aspect
- *   ratio produces at the instance's baseline width ([resizeBaselineWidthDp],
- *   captured when Width only is selected or first rendered) for the current
- *   granted cell height, while the book width, boards, pages width and text
- *   column flex with the granted widget width. At the same cell size where
- *   the baseline was captured the two modes are identical in height and
- *   scale; when the width changes Width only keeps that scale and only the
- *   width flexes.
  *
  * All values are dp / sp; bitmap density is chosen separately in
  * [bookEdgeBitmapSize].
@@ -80,7 +68,11 @@ import kotlin.math.min
 
 internal const val BOOK_EDGE_BOOK_WIDTH_FRACTION = 0.99f
 internal const val BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION = 0.98f
-internal const val BOOK_EDGE_COMPACT_MAX_WIDTH_DP = 150f
+/** Designed default 4x1 reference cell for type/cover proportions. */
+internal const val BOOK_EDGE_BASELINE_WIDTH_DP = 250f
+internal const val BOOK_EDGE_BASELINE_HEIGHT_DP = 72f
+/** Extra typography growth per dp of height above the 4x1 reference. */
+internal const val BOOK_EDGE_HEIGHT_FONT_GAIN = 1.75f
 internal const val BOOK_EDGE_TITLE_LINE_HEIGHT_FACTOR = 1.34f
 internal const val BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR = 1.35f
 internal const val BOOK_EDGE_MAX_TITLE_LINES = 2
@@ -88,22 +80,19 @@ internal const val BOOK_EDGE_AUTHOR_TRACKING = "\u200A" // hair space ≈ letter
 internal const val BOOK_EDGE_BUBBLE_FONT_WIDTH_FRACTION = 0.024f
 internal const val BOOK_EDGE_BUBBLE_FONT_HEIGHT_FRACTION = 0.058f
 internal const val BOOK_EDGE_BUBBLE_FONT_MIN_SP = 10.5f
-internal const val BOOK_EDGE_BUBBLE_COMPACT_FONT_MIN_SP = 10f
-internal const val BOOK_EDGE_BUBBLE_FONT_MAX_SP = 30f
+/** Keep the outside percentage pill compact/small like the approved mock. */
+internal const val BOOK_EDGE_BUBBLE_FONT_MAX_SP = 13f
 internal data class BookEdgeFonts(
     val titleFontSp: Float,
     val authorFontSp: Float,
     val timeFontSp: Float,
     val percentFontSp: Float,
     val pagesCountFontSp: Float,
-    val compact: Boolean,
 )
 
 internal data class BookEdgeLayout(
     val widthDp: Float,
     val heightDp: Float,
-    val resizeMode: BookEdgeResizeMode,
-    val resizeBaselineWidthDp: Float,
     val bookLeftDp: Float,
     val bookTopDp: Float,
     val bookWidthDp: Float,
@@ -148,7 +137,6 @@ internal data class BookEdgeLayout(
     val showCurrentPage: Boolean,
     val showTotalPage: Boolean,
     val showPercent: Boolean,
-    val compact: Boolean,
     val titleNextGapDp: Float,
     val authorTimeGapDp: Float,
     val progressColumnLeftDp: Float,
@@ -172,77 +160,60 @@ internal data class BookEdgeLayout(
 )
 
 /**
- * Font sizes derived from the CSS container-query terms
- * `min(cqw, cqh)` (width and height percentages of the pages container),
- * with legibility floors/caps for Android sp. Geometry is independent of the
- * progress column content width, so callers can call this first, measure the
- * percentage / page-number strings with Paint, then call [bookEdgeLayout].
+ * Typography proportional to the granted cell height, derived from the 4x1
+ * reference proportions at 250x72 dp. Resizing width leaves these sizes
+ * unchanged; taller cells scale them up proportionally. The outside
+ * percentage bubble is deliberately decoupled from the boosted title/detail
+ * scale and uses the smaller pre-boost height scale. Geometry is independent
+ * of the progress column content width, so callers can call this first,
+ * measure the percentage / page-number strings with Paint, then call
+ * [bookEdgeLayout].
  */
-internal fun bookEdgeFonts(
-    widthDp: Float,
-    heightDp: Float,
-    resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
-    resizeBaselineWidthDp: Float = widthDp,
-): BookEdgeFonts {
-    if (resizeMode == BookEdgeResizeMode.WIDTH_ONLY) {
-        // Match Keep aspect ratio's typography at the baseline width / actual
-        // cell height so the two modes are identical at the same size where
-        // Width only was chosen; resizing width leaves these fonts fixed.
-        return bookEdgeKeepAspectFonts(
-            resizeBaselineWidthDp.coerceAtLeast(1f),
-            heightDp,
-        )
-    }
-    return bookEdgeKeepAspectFonts(widthDp, heightDp)
-}
-
-private fun bookEdgeKeepAspectFonts(widthDp: Float, heightDp: Float): BookEdgeFonts {
-    val w = widthDp.coerceAtLeast(1f)
-    val h = heightDp.coerceAtLeast(1f)
-    val compact = w < BOOK_EDGE_COMPACT_MAX_WIDTH_DP
-    val rawPercent = min(
-        w * BOOK_EDGE_BUBBLE_FONT_WIDTH_FRACTION,
-        h * BOOK_EDGE_BUBBLE_FONT_HEIGHT_FRACTION,
-    )
-    val percentFontSp = maxOf(
-        rawPercent,
-        if (compact) BOOK_EDGE_BUBBLE_COMPACT_FONT_MIN_SP else BOOK_EDGE_BUBBLE_FONT_MIN_SP,
-    ).coerceAtMost(BOOK_EDGE_BUBBLE_FONT_MAX_SP)
-    val bookW = bookEdgeBookWidth(w, percentFontSp)
-    val bookH = bookEdgeBookHeight(h)
-    val leftW = keepAspectLeftWidth(bookW, bookH)
-    val pagesW = (bookW - leftW - bookH * 0.062f).coerceAtLeast(1f)
+internal fun bookEdgeFonts(heightDp: Float): BookEdgeFonts {
+    val height = heightDp.coerceAtLeast(1f)
+    val heightScale = 1f +
+        (height / BOOK_EDGE_BASELINE_HEIGHT_DP - 1f) *
+        BOOK_EDGE_HEIGHT_FONT_GAIN
+    val bubbleScale = height / BOOK_EDGE_BASELINE_HEIGHT_DP
+    val basePercent = BOOK_EDGE_BUBBLE_FONT_MIN_SP
+    val baselineBookW = bookEdgeBookWidth(BOOK_EDGE_BASELINE_WIDTH_DP, basePercent)
+    val bookH = BOOK_EDGE_BASELINE_HEIGHT_DP * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION
+    val leftW = bookEdgeLeftWidth(baselineBookW, bookH)
+    val pagesW = (baselineBookW - leftW - bookH * 0.062f).coerceAtLeast(1f)
     val pagesH = (bookH - 2f * bookH * 0.071f).coerceAtLeast(1f)
 
     val rawTitle = min(pagesW * 0.046f, pagesH * 0.311f)
     val rawAuthor = min(pagesW * 0.0275f, pagesH * 0.176f)
     val rawTime = min(pagesW * 0.0235f, pagesH * 0.150f)
     val rawPagesCount = min(pagesW * 0.0335f, pagesH * 0.213f)
+    val baseTitle = maxOf(rawTitle, 8f).coerceAtMost(24f)
+    val baseAuthor = maxOf(rawAuthor, 4.4f).coerceAtMost(13f)
+    val baseTime = maxOf(rawTime, 4.2f).coerceAtMost(11f)
+    val basePagesCount = maxOf(rawPagesCount, 5.2f).coerceAtMost(16f)
 
     return BookEdgeFonts(
-        titleFontSp = maxOf(rawTitle, if (compact) 7f else 8f).coerceAtMost(24f),
-        authorFontSp = maxOf(rawAuthor, 4.4f).coerceAtMost(13f),
-        timeFontSp = maxOf(rawTime, 4.2f).coerceAtMost(11f),
-        percentFontSp = percentFontSp,
-        pagesCountFontSp = maxOf(rawPagesCount, 5.2f).coerceAtMost(16f),
-        compact = compact,
+        titleFontSp = (baseTitle * heightScale).coerceIn(8f, 24f),
+        authorFontSp = (baseAuthor * heightScale).coerceIn(4.4f, 13f),
+        timeFontSp = (baseTime * heightScale).coerceIn(4.2f, 11f),
+        percentFontSp = (basePercent * bubbleScale).coerceIn(
+            BOOK_EDGE_BUBBLE_FONT_MIN_SP,
+            BOOK_EDGE_BUBBLE_FONT_MAX_SP,
+        ),
+        pagesCountFontSp = (basePagesCount * heightScale).coerceIn(5.2f, 16f),
     )
 }
 
 /** Right gutter reserved for the outside percentage bubble. */
-internal fun bookEdgeBubbleGutter(fontSp: Float): Float = fontSp * 3.6f + 3f
+internal fun bookEdgeBubbleGutter(fontSp: Float): Float = fontSp * 3.4f
 
 private fun bookEdgeBookWidth(widthDp: Float, bubbleFontSp: Float): Float =
     (widthDp * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
         .coerceAtLeast(widthDp * 0.25f)
 
-private fun bookEdgeBookHeight(heightDp: Float): Float =
-    heightDp * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION
-
-private fun keepAspectLeftWidth(bookWidthDp: Float, bookHeightDp: Float): Float =
+private fun bookEdgeLeftWidth(bookWidthDp: Float, bookHeightDp: Float): Float =
     min(bookWidthDp * 0.158f, bookHeightDp * 1.06f).coerceAtMost(bookWidthDp * 0.35f)
 
-private fun keepAspectHingeWidth(leftWidthDp: Float): Float =
+private fun bookEdgeHingeWidth(leftWidthDp: Float): Float =
     (leftWidthDp * 0.078f)
         .coerceAtLeast(min(1.5f, leftWidthDp * 0.25f))
         .coerceAtMost(leftWidthDp * 0.25f)
@@ -259,39 +230,30 @@ internal fun bookEdgeLayout(
     progressFraction: Float,
     showProgress: Boolean = true,
     fontScale: Float = 1f,
-    resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
-    resizeBaselineWidthDp: Float = widthDp,
 ): BookEdgeLayout {
     val w = widthDp.coerceAtLeast(1f)
     val h = heightDp.coerceAtLeast(1f)
-    val baselineW = if (resizeMode == BookEdgeResizeMode.WIDTH_ONLY) {
-        resizeBaselineWidthDp.coerceAtLeast(1f)
-    } else {
-        w
-    }
-    val fonts = bookEdgeFonts(w, h, resizeMode, baselineW)
+    val fonts = bookEdgeFonts(h)
     // Glance Text sizes are in sp and grow with the system font scale, while
     // layout coordinates are dp. Fold fontScale into the vertical line-box
     // estimates so the height-derived title line clamp and vertical centring
     // stay accurate when the user has a larger system font.
     val scale = fontScale.coerceIn(0.5f, 3f)
 
-    // Vertical/base geometry is computed from Keep aspect ratio at the
-    // baseline width for the current granted height. For KEEP_ASPECT_RATIO the
-    // baseline is the actual width; for WIDTH_ONLY the baseline width is fixed
-    // and only the horizontal book/pages/text extents use actual `w`.
-    val bookH = bookEdgeBookHeight(h)
+    // Height and vertical geometry fill the granted cell height; only the
+    // horizontal book, pages and text extents flex with the granted width.
     val bookW = bookEdgeBookWidth(w, fonts.percentFontSp)
-    val baselineBookW = bookEdgeBookWidth(baselineW, fonts.percentFontSp)
-    // Width only keeps the baseline cover/spine width while the book flexes,
-    // except when the granted width is so narrow that the gutter leaves less
-    // than the normal 35% cap for the left section.
-    val leftW = keepAspectLeftWidth(baselineBookW, bookH).coerceAtMost(bookW * 0.35f)
+    val baselineBookW = bookEdgeBookWidth(BOOK_EDGE_BASELINE_WIDTH_DP, fonts.percentFontSp)
+    val bookH = h * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION
+    // Keep the baseline cover/spine width while the book flexes, except when
+    // the granted width is so narrow that the gutter leaves less than the
+    // normal 35% cap for the left section.
+    val leftW = bookEdgeLeftWidth(baselineBookW, bookH).coerceAtMost(bookW * 0.35f)
     val bookLeft = (w - bookW - bookEdgeBubbleGutter(fonts.percentFontSp))
         .coerceAtLeast(0f) / 2f
     val bookTop = (h - bookH) / 2f
 
-    val hingeW = keepAspectHingeWidth(leftW)
+    val hingeW = bookEdgeHingeWidth(leftW)
     val spineW = (leftW - hingeW).coerceAtLeast(0f)
     val hingeLeft = bookLeft + spineW
 
@@ -320,15 +282,16 @@ internal fun bookEdgeLayout(
 
     val progress = if (showProgress) progressFraction.coerceIn(0f, 1f) else 0f
     val showPercent = showProgress
-    val showPageNumbers = showProgress && !fonts.compact && hasPages
+    val showPageNumbers = showProgress && hasPages
     val showCurrentPage = showPageNumbers
     val showTotalPage = showPageNumbers
-    val showAuthor = !fonts.compact && hasAuthor
-    val showTime = !fonts.compact && hasTime
+    val showAuthor = hasAuthor
+    val showTime = hasTime
 
-    // Inside progress column: content-sized (measured percentage and current /
-    // total page numbers) plus 1% left / 3.2% right padding, capped at 45% of
-    // the page width so a narrow grant still leaves room for the text column.
+    // Inside progress column: content-sized (measured current/total page
+    // numbers plus a small safety cushion so Glance never ellipsizes them)
+    // and 1% left / 3.2% right padding, capped at 55% of the page width so a
+    // narrow grant still leaves the text column usable.
     val progressPadLeft = pagesW * 0.01f
     val progressPadRight = pagesW * 0.032f
     val pageNumberMaxWidth = if (showPageNumbers) {
@@ -339,9 +302,14 @@ internal fun bookEdgeLayout(
     } else {
         0f
     }
-    val progressContent = pageNumberMaxWidth
+    val pageNumberSlack = if (showPageNumbers) {
+        maxOf(2f, pageNumberMaxWidth * 0.12f)
+    } else {
+        0f
+    }
+    val progressContent = pageNumberMaxWidth + pageNumberSlack
     val progressColW = if (showProgress) {
-        val maxCol = (pagesW * 0.45f).coerceAtLeast(1f)
+        val maxCol = (pagesW * 0.55f).coerceAtLeast(1f)
         (progressContent + progressPadLeft + progressPadRight).coerceIn(1f, maxCol)
     } else {
         0f
@@ -360,11 +328,11 @@ internal fun bookEdgeLayout(
     // as a marker even at 96%).
     val referenceRibbonH = pagesH * 0.45f
     val referenceRibbonW = referenceRibbonH * 0.72f
-    val ribbonMarginLeft = pagesW * 0.012f
-    val ribbonMarginRight = pagesW * 0.024f
+    val ribbonMarginLeft = pagesW * 0.006f
+    val ribbonMarginRight = pagesW * 0.010f
     // Vertical gap under the ribbon (original CSS 1.2% of pages width ≈ 4.6%
     // of pages height at the reference); height-based so it stays fixed in
-    // Width only mode when pages width flexes.
+    // When pages width flexes.
     val ribbonBottomGap = pagesH * 0.046f
     val ribbonRight = progressColLeft - if (showPercent) ribbonMarginRight else 0f
     val ribbonLeft = if (showProgress) ribbonRight - referenceRibbonW else 0f
@@ -425,8 +393,14 @@ internal fun bookEdgeLayout(
     val bubblePadV = bubbleFs * 0.16f
     val bubbleLineH = bubbleFs * 1.05f
     val bubbleBodyH = if (showPercent) bubbleLineH + 2f * bubblePadV + 2f * bubbleBorder else 0f
+    val bubbleTextSlack = if (showPercent) {
+        maxOf(1.5f, percentTextWidthDp.coerceAtLeast(0f) * 0.08f)
+    } else {
+        0f
+    }
     val bubbleBodyW = if (showPercent) {
-        percentTextWidthDp.coerceAtLeast(0f) + 2f * bubblePadH + 2f * bubbleBorder
+        percentTextWidthDp.coerceAtLeast(0f) + bubbleTextSlack +
+            2f * bubblePadH + 2f * bubbleBorder
     } else {
         0f
     }
@@ -457,8 +431,6 @@ internal fun bookEdgeLayout(
     return BookEdgeLayout(
         widthDp = w,
         heightDp = h,
-        resizeMode = resizeMode,
-        resizeBaselineWidthDp = baselineW,
         bookLeftDp = bookLeft,
         bookTopDp = bookTop,
         bookWidthDp = bookW,
@@ -503,7 +475,6 @@ internal fun bookEdgeLayout(
         showCurrentPage = showCurrentPage,
         showTotalPage = showTotalPage,
         showPercent = showPercent,
-        compact = fonts.compact,
         titleNextGapDp = gapAfterTitle,
         authorTimeGapDp = gapAfterAuthor,
         progressColumnLeftDp = progressColLeft,
