@@ -3,6 +3,30 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.0] - 2026-12-28
+
+### Added
+- Book Edge **outside percentage speech bubble**: the reading percentage now
+  sits outside the pages on the right as a compact white pill with a black
+  border and a left-pointing caret touching the pages fore-edge on the
+  green/cream fill boundary, with a matching right gutter.
+
+### Changed
+- Book Edge margins reduced so the book fills the launcher-allocated cell:
+  full granted width minus the bubble gutter, full granted height (vertically
+  centred), tighter outer margins and a left-anchored book.
+- Book Edge resize-mode setting removed (per-widget config screen, DataStore /
+  Glance persistence, use cases, DI wiring and tests): the widget is always
+  width-only, with fixed height/typography/cover scale for a given cell height
+  while resizing width flexes the book, pages and text column.
+- Book Edge typography (title, author, time, page numbers) scales with the
+  granted cell height and stays width-independent, with page-number rail width
+  measured from the actual numbers so full current/total pages display without
+  ellipsis.
+- Book Edge artwork/leather spine restored to the wider mock proportion
+  (15.8% of book width) while the percentage bubble uses a compact smaller
+  font/pill size and gutter.
+
 ## [0.8.1] - 2026-12-26
 
 ### Fixed
