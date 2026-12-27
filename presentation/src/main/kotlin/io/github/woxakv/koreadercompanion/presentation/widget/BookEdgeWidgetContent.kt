@@ -8,9 +8,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -19,7 +16,6 @@ import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.color.ColorProvider
-import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -36,14 +32,13 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as GlanceColorProvider
-import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import io.github.woxakv.koreadercompanion.presentation.currentlyreading.CurrentBookUi
 
 // Colour widget palette from variant-a.html — fixed day/night (not monochrome).
 private val BookEdgeTitleColor = ColorProvider(day = Color(0xFF15190A), night = Color(0xFF15190A))
 private val BookEdgeAuthorColor = ColorProvider(day = Color(0xFF161A0B), night = Color(0xFF161A0B))
 private val BookEdgeTimeColor = ColorProvider(day = Color(0xFF242A17), night = Color(0xFF242A17))
-private val BookEdgePercentColor = ColorProvider(day = Color(0xFF181C0C), night = Color(0xFF181C0C))
+private val BookEdgeBubbleTextColor = ColorProvider(day = Color(0xFF111111), night = Color(0xFF111111))
 private val BookEdgePagesColor = ColorProvider(day = Color(0xFF202510), night = Color(0xFF202510))
 private val BookEdgeEmptyColor = ColorProvider(day = Color(0xFF15190A), night = Color(0xFF15190A))
 
@@ -67,17 +62,16 @@ private fun bookEdgeTextStyle(
  * that follows reading progress, leather spine + inset rounded-left cover-art
  * panel or gold embossed open-book fallback, gold hinge, V-notch ribbon).
  * Native Glance serif Text overlays the dynamic fields: title (up to 2
- * lines), tracked-caps author, time left, the large percentage riding the
- * fill boundary, and the current page (top-right) / total pages (bottom-right)
- * fixed in the right column like the compact widget. Layout/sizing comes from
- * [bookEdgeLayout] using the real granted [LocalSize] (SizeMode.Exact).
- * [resizeMode] is this widget instance's saved Book Edge resize setting:
- * Keep aspect ratio (default scaling behaviour) or Width only (book height,
- * cover/spine, ribbon and text sizes fixed to the 4x1/72 dp baseline while
- * width flexes).
+ * lines), tracked-caps author, time left, the percentage in the outside-right
+ * white speech bubble riding the fill boundary, and the current page
+ * (top-right) / total pages (bottom-right) fixed in the right column like the
+ * compact widget. Layout/sizing comes from
+ * [bookEdgeLayout] using the real granted [LocalSize] (SizeMode.Exact). The
+ * book fills the granted height and width (minus the bubble gutter); resizing
+ * width flexes the book/pages/text while height, type and cover scale stay
+ * fixed for that cell height.
  *
- * Missing author/time (e.g. Mihon) are omitted; widths below 150 dp use the
- * compact policy (title + percentage + ribbon); a null book renders the book
+ * Missing author/time (e.g. Mihon) are omitted; a null book renders the book
  * with the no-cover icon fallback and the setup message on the pages.
  */
 @Composable
@@ -86,8 +80,6 @@ fun BookEdgeWidgetContent(
     onClick: Action,
     modifier: GlanceModifier = GlanceModifier.fillMaxSize(),
     emptyStateMessage: String = "Open KOReader Companion to set up",
-    resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
-    resizeBaselineWidthDp: Float? = null,
 ) {
     val size = LocalSize.current
     val widthDp = size.width.value
@@ -96,44 +88,11 @@ fun BookEdgeWidgetContent(
     val density = context.resources.displayMetrics.density
     val fontScale = context.resources.configuration.fontScale
     val scaledDensity = density * fontScale
-    // Prefer Glance's per-widget Preferences state: it is keyed by the exact
-    // GlanceId currently being rendered, so an OEM launcher that binds the
-    // widget before/after the config Activity or a GlanceId/appWidgetId
-    // mismatch can never lose the selected mode. The DataStore value passed
-    // in as `resizeMode` remains the fallback (and covers legacy instances
-    // that have no Glance state key yet).
-    val glanceState = currentState<Preferences>()
-    val effectiveResizeMode = remember(resizeMode, glanceState) {
-        val stored = glanceState[stringPreferencesKey(BookEdgeResizeMode.STATE_KEY)]
-        if (stored != null) BookEdgeResizeMode.fromStoredValue(stored) else resizeMode
-    }
-    val glanceBaseline = glanceState[floatPreferencesKey(BookEdgeResizeMode.BASELINE_WIDTH_STATE_KEY)]
-    val effectiveResizeBaseline = remember(
-        resizeBaselineWidthDp,
-        glanceBaseline,
-        effectiveResizeMode,
-        widthDp,
-    ) {
-        if (effectiveResizeMode == BookEdgeResizeMode.WIDTH_ONLY) {
-            when {
-                glanceBaseline != null && glanceBaseline.isFinite() && glanceBaseline > 0f ->
-                    glanceBaseline
-                resizeBaselineWidthDp != null && resizeBaselineWidthDp.isFinite() &&
-                    resizeBaselineWidthDp > 0f -> resizeBaselineWidthDp
-                else -> widthDp
-            }
-        } else {
-            widthDp
-        }
-    }
-
     if (book == null) {
         val layout = remember(
             widthDp,
             heightDp,
             fontScale,
-            effectiveResizeMode,
-            effectiveResizeBaseline,
         ) {
             bookEdgeLayout(
                 widthDp = widthDp,
@@ -147,8 +106,6 @@ fun BookEdgeWidgetContent(
                 progressFraction = 0f,
                 showProgress = false,
                 fontScale = fontScale,
-                resizeMode = effectiveResizeMode,
-                resizeBaselineWidthDp = effectiveResizeBaseline,
             )
         }
         val background = remember(layout, density) {
@@ -181,8 +138,8 @@ fun BookEdgeWidgetContent(
         return
     }
 
-    val fonts = remember(widthDp, heightDp, effectiveResizeMode, effectiveResizeBaseline) {
-        bookEdgeFonts(widthDp, heightDp, effectiveResizeMode, effectiveResizeBaseline)
+    val fonts = remember(heightDp) {
+        bookEdgeFonts(heightDp)
     }
     val percentText = remember(book.percentLabel) { bookEdgePercentLabel(book.percentLabel) }
     val timeLabel = remember(book.timeRemainingLabel) { bookEdgeTimeLabel(book.timeRemainingLabel) }
@@ -194,7 +151,7 @@ fun BookEdgeWidgetContent(
         bookEdgePageNumberLabel(book.totalPages, book.totalPages)
     }
     val percentTextWidthDp = remember(percentText, fonts.percentFontSp, scaledDensity, density) {
-        measureBookEdgeSerifWidthDp(percentText, fonts.percentFontSp, scaledDensity, density)
+        measureBookEdgeSansBoldWidthDp(percentText, fonts.percentFontSp, scaledDensity, density)
     }
     val currentPageTextWidthDp = remember(currentPageText, fonts.pagesCountFontSp, scaledDensity, density) {
         currentPageText?.let {
@@ -218,8 +175,6 @@ fun BookEdgeWidgetContent(
         totalPageTextWidthDp,
         book.progressFraction,
         fontScale,
-        effectiveResizeMode,
-        effectiveResizeBaseline,
     ) {
         bookEdgeLayout(
             widthDp = widthDp,
@@ -232,8 +187,6 @@ fun BookEdgeWidgetContent(
             totalPageTextWidthDp = totalPageTextWidthDp,
             progressFraction = book.progressFraction,
             fontScale = fontScale,
-            resizeMode = effectiveResizeMode,
-            resizeBaselineWidthDp = effectiveResizeBaseline,
         )
     }
     val background = remember(layout, density, book.coverBitmap) {
@@ -303,9 +256,8 @@ fun BookEdgeWidgetContent(
             }
         }
 
-        // Right inside-progress column: current page fixed top-right, total
-        // page fixed bottom-right, and the large percentage riding the green
-        // fill boundary between them (clamped to its safe travel zone).
+        // Right inside page column: current page fixed top-right and total
+        // page fixed bottom-right (the percentage moved outside right).
         if (layout.showCurrentPage && currentPageText != null) {
             Column(
                 modifier = GlanceModifier
@@ -342,22 +294,34 @@ fun BookEdgeWidgetContent(
                 )
             }
         }
+        // Outside-right percentage speech bubble: the pill/caret shape is in
+        // the bitmap, the bold sans-serif label is native Glance text centred
+        // in the pill body.
         if (layout.showPercent && percentText.isNotEmpty()) {
-            Column(
+            Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .padding(start = layout.progressContentLeftDp.dp, top = layout.percentTopDp.dp),
+                    .padding(start = layout.bubbleBodyLeftDp.dp, top = layout.bubbleBodyTopDp.dp),
             ) {
-                Text(
-                    text = percentText,
-                    style = bookEdgeTextStyle(
-                        BookEdgePercentColor,
-                        layout.percentFontSp,
-                        TextAlign.Center,
-                    ),
-                    maxLines = 1,
-                    modifier = GlanceModifier.width(layout.progressContentWidthDp.dp),
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .width(layout.bubbleBodyWidthDp.dp)
+                        .height(layout.bubbleBodyHeightDp.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = percentText,
+                        style = TextStyle(
+                            color = BookEdgeBubbleTextColor,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = layout.percentFontSp.sp,
+                            textAlign = TextAlign.Center,
+                        ),
+                        maxLines = 1,
+                        modifier = GlanceModifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -369,9 +333,34 @@ private fun measureBookEdgeSerifWidthDp(
     scaledDensity: Float,
     density: Float,
 ): Float {
+    return measureBookEdgeWidthDp(text, fontSp, scaledDensity, density, Typeface.SERIF)
+}
+
+private fun measureBookEdgeSansBoldWidthDp(
+    text: String,
+    fontSp: Float,
+    scaledDensity: Float,
+    density: Float,
+): Float {
+    return measureBookEdgeWidthDp(
+        text,
+        fontSp,
+        scaledDensity,
+        density,
+        Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD),
+    )
+}
+
+private fun measureBookEdgeWidthDp(
+    text: String,
+    fontSp: Float,
+    scaledDensity: Float,
+    density: Float,
+    typeface: Typeface,
+): Float {
     if (text.isEmpty()) return 0f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.SERIF
+        this.typeface = typeface
         textSize = fontSp * scaledDensity
     }
     return paint.measureText(text) / density.coerceAtLeast(0.1f)

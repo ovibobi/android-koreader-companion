@@ -2,7 +2,6 @@ package io.github.woxakv.koreadercompanion.presentation.widget
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import io.github.woxakv.koreadercompanion.domain.model.BookEdgeResizeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,8 +21,6 @@ class BookEdgeRendererTest {
         hasPages: Boolean = true,
         progressFraction: Float = 0.67f,
         showProgress: Boolean = true,
-        resizeMode: BookEdgeResizeMode = BookEdgeResizeMode.KEEP_ASPECT_RATIO,
-        resizeBaselineWidthDp: Float = widthDp,
     ): BookEdgeLayout = bookEdgeLayout(
         widthDp = widthDp,
         heightDp = heightDp,
@@ -35,14 +32,22 @@ class BookEdgeRendererTest {
         totalPageTextWidthDp = 12f,
         progressFraction = progressFraction,
         showProgress = showProgress,
-        resizeMode = resizeMode,
-        resizeBaselineWidthDp = resizeBaselineWidthDp,
     )
 
     private fun pixel(bitmap: Bitmap, layout: BookEdgeLayout, xDp: Float, yDp: Float): Int {
         val x = (xDp * bitmap.width / layout.widthDp).toInt().coerceIn(0, bitmap.width - 1)
         val y = (yDp * bitmap.height / layout.heightDp).toInt().coerceIn(0, bitmap.height - 1)
         return bitmap.getPixel(x, y)
+    }
+
+    private fun expectedBookWidth(w: Float, bubbleFontSp: Float): Float =
+        (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
+            .coerceAtLeast(w * 0.25f)
+
+    private fun expectedBubbleCenter(l: BookEdgeLayout, clampedProgress: Float): Float {
+        val top = (l.pagesTopDp + l.pagesHeightDp * clampedProgress - l.bubbleBodyHeightDp / 2f)
+            .coerceIn(0f, (l.heightDp - l.bubbleBodyHeightDp).coerceAtLeast(0f))
+        return top + l.bubbleBodyHeightDp / 2f
     }
 
     @Test
@@ -103,15 +108,68 @@ class BookEdgeRendererTest {
         val overhangX = l.pagesRightDp + l.overhangDp * 0.5f
         val board = pixel(bitmap, l, overhangX, l.bookTopDp + l.boardHeightDp * 0.5f)
         assertEquals(0xFF, Color.alpha(board))
-        val underOverhang = pixel(bitmap, l, overhangX, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        val underOverhang = pixel(bitmap, l, overhangX, l.pagesTopDp + l.pagesHeightDp * 0.2f)
         assertEquals(0, Color.alpha(underOverhang))
 
         // Straight right page edge: opaque just inside, transparent just outside
         // at mid-height.
-        val insideEdge = pixel(bitmap, l, l.pagesRightDp - 1.5f, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        val edgeProbeY = l.pagesTopDp + l.pagesHeightDp * 0.2f
+        val insideEdge = pixel(bitmap, l, l.pagesRightDp - 1.5f, edgeProbeY)
         assertEquals(0xFF, Color.alpha(insideEdge))
-        val outsideEdge = pixel(bitmap, l, l.pagesRightDp + 1f, l.pagesTopDp + l.pagesHeightDp * 0.5f)
+        val outsideEdge = pixel(bitmap, l, l.pagesRightDp + 1f, edgeProbeY)
         assertEquals(0, Color.alpha(outsideEdge))
+    }
+
+    @Test
+    fun `outside percentage bubble is a white pill with black border and left caret on the fill boundary`() {
+        listOf(0.22f, 0.67f, 0.96f).forEach { progress ->
+            val l = layout(progressFraction = progress)
+            val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+            val label = "progress=$progress"
+            assertTrue(label, l.showPercent)
+            assertTrue(label, l.bubbleBodyWidthDp > 0f)
+            assertEquals(
+                label,
+                expectedBubbleCenter(l, progress.coerceIn(0.02f, 0.98f)),
+                l.bubbleCenterDp,
+                0.001f,
+            )
+
+            // White pill interior (text is native Glance, not baked here).
+            val centerX = l.bubbleBodyLeftDp + l.bubbleBodyWidthDp * 0.5f
+            val pill = pixel(bitmap, l, centerX, l.bubbleCenterDp)
+            assertEquals(label, 0xFF, Color.alpha(pill))
+            assertTrue(label, Color.red(pill) > 235 && Color.green(pill) > 235 && Color.blue(pill) > 235)
+
+            // Black border at the top edge of the pill.
+            val border = pixel(
+                bitmap,
+                l,
+                centerX,
+                l.bubbleBodyTopDp + l.bubbleBorderWidthDp * 0.2f,
+            )
+            assertTrue(label, Color.red(border) < 80 && Color.green(border) < 80 && Color.blue(border) < 80)
+
+            // Left-pointing caret: white interior halfway from apex to base.
+            val caretMid = (l.bubbleApexXDp + l.bubbleCaretBaseXDp) / 2f
+            val caret = pixel(bitmap, l, caretMid, l.bubbleCenterDp)
+            assertEquals(label, 0xFF, Color.alpha(caret))
+            assertTrue(label, Color.red(caret) > 235 && Color.green(caret) > 235 && Color.blue(caret) > 235)
+            // Apex touches the pages fore-edge.
+            assertEquals(label, l.pagesRightDp, l.bubbleApexXDp, 0.001f)
+        }
+    }
+
+    @Test
+    fun `empty state hides the outside percentage bubble`() {
+        val empty = layout(hasAuthor = false, hasTime = false, hasPages = false, showProgress = false)
+        val bitmap = renderBookEdgeBackground(empty, density = 2f, cover = null)
+        assertEquals(0f, empty.bubbleBodyWidthDp, 0.001f)
+        // Right gutter area stays transparent in the empty state.
+        val x = empty.widthDp - 2f
+        listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+            assertEquals(0, Color.alpha(pixel(bitmap, empty, x, empty.heightDp * frac)))
+        }
     }
 
     @Test
@@ -297,26 +355,32 @@ class BookEdgeRendererTest {
     }
 
     @Test
-    fun `width only renders a stretched-width fixed-height book across widths and tall cells`() {
+    fun `full-cell book renders across widths and tall cells`() {
+        val reference = layout(widthDp = 250f, heightDp = 72f)
         val layouts = listOf(
-            layout(widthDp = 110f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
-            layout(widthDp = 250f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
-            layout(widthDp = 500f, resizeMode = BookEdgeResizeMode.WIDTH_ONLY, resizeBaselineWidthDp = 250f),
-            layout(
-                widthDp = 266f,
-                heightDp = 109f,
-                resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-                resizeBaselineWidthDp = 250f,
-            ),
+            layout(widthDp = 110f, heightDp = 72f),
+            reference,
+            layout(widthDp = 500f, heightDp = 72f),
+            layout(widthDp = 266f, heightDp = 109f),
         )
         layouts.forEach { l ->
             val label = "${l.widthDp}x${l.heightDp}"
+            assertEquals(label, l.heightDp * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION, l.bookHeightDp, 0.001f)
+            val expectedFonts = bookEdgeFonts(l.heightDp)
+            assertEquals(label, expectedFonts.titleFontSp, l.titleFontSp, 0.001f)
+            assertEquals(label, expectedFonts.percentFontSp, l.percentFontSp, 0.001f)
+            assertEquals(label, (l.heightDp - l.bookHeightDp) / 2f, l.bookTopDp, 0.001f)
+            assertEquals(
+                label,
+                expectedBookWidth(l.widthDp, l.percentFontSp),
+                l.bookWidthDp,
+                0.001f,
+            )
+
             val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
             val cx = l.pagesLeftDp + l.pagesWidthDp * 0.5f
             val midY = l.bookTopDp + l.bookHeightDp * 0.5f
 
-            // Fixed-height book vertically centred: opaque covers at the
-            // baseline top/bottom, transparent just outside them.
             if (l.bookTopDp >= 3f) {
                 assertEquals(label, 0, Color.alpha(pixel(bitmap, l, cx, l.bookTopDp - 2.5f)))
             }
@@ -336,86 +400,15 @@ class BookEdgeRendererTest {
             assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, cx, midY)))
 
             // Width flexes: spine starts at bookLeft, pages end at pagesRight.
-            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.bookLeftDp - 2.5f, midY)))
+            assertTrue(label, l.bookLeftDp <= l.widthDp * 0.005f + 0.001f)
             assertEquals(
                 label,
                 0xFF,
                 Color.alpha(pixel(bitmap, l, l.bookLeftDp + l.spineWidthDp * 0.5f, midY)),
             )
-            assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, l.pagesRightDp - 1.5f, midY)))
-            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.pagesRightDp + 2.5f, midY)))
+            val rightProbeY = l.pagesTopDp + l.pagesHeightDp * 0.2f
+            assertEquals(label, 0xFF, Color.alpha(pixel(bitmap, l, l.pagesRightDp - 1.5f, rightProbeY)))
+            assertEquals(label, 0, Color.alpha(pixel(bitmap, l, l.pagesRightDp + 2.5f, rightProbeY)))
         }
-
-        // Direct contrast at 500x72: keep-aspect fills the height (book top
-        // ~1.8 dp) while width-only keeps the 4x1 baseline (book top 7.25 dp),
-        // so a pixel at y=3 dp is opaque only in keep-aspect.
-        val keep = layout(widthDp = 500f, heightDp = 72f)
-        val widthOnly = layout(
-            widthDp = 500f,
-            heightDp = 72f,
-            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-            resizeBaselineWidthDp = 250f,
-        )
-        val keepBitmap = renderBookEdgeBackground(keep, density = 2f, cover = null)
-        val widthOnlyBitmap = renderBookEdgeBackground(widthOnly, density = 2f, cover = null)
-        val x = keep.pagesLeftDp + keep.pagesWidthDp * 0.5f
-        assertEquals(0xFF, Color.alpha(pixel(keepBitmap, keep, x, 3f)))
-        assertEquals(0, Color.alpha(pixel(widthOnlyBitmap, widthOnly, x, 3f)))
-    }
-
-    @Test
-    fun `width only matches keep aspect height at the same cell and preserves it when narrowed`() {
-        // Owner's wide-cell case: Keep aspect ratio is ~82 dp tall at 355x109;
-        // Width only selected at that size must match it, then keep that height
-        // when the widget is narrowed to 172 dp.
-        val wideKeep = layout(widthDp = 355f, heightDp = 109f)
-        val wideWidthOnly = layout(
-            widthDp = 355f,
-            heightDp = 109f,
-            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-            resizeBaselineWidthDp = 355f,
-        )
-        val narrowKeep = layout(widthDp = 172f, heightDp = 109f)
-        val narrowWidthOnly = layout(
-            widthDp = 172f,
-            heightDp = 109f,
-            resizeMode = BookEdgeResizeMode.WIDTH_ONLY,
-            resizeBaselineWidthDp = 355f,
-        )
-
-        assertEquals(wideKeep.bookHeightDp, wideWidthOnly.bookHeightDp, 0.001f)
-        assertEquals(wideKeep.bookHeightDp, 0.23f * 355f, 0.001f)
-        assertEquals(wideWidthOnly.bookHeightDp, narrowWidthOnly.bookHeightDp, 0.001f)
-        assertTrue(narrowWidthOnly.bookHeightDp > narrowKeep.bookHeightDp * 1.5f)
-        assertEquals(172f * BOOK_EDGE_BOOK_WIDTH_FRACTION, narrowWidthOnly.bookWidthDp, 0.001f)
-
-        val wideBitmap = renderBookEdgeBackground(wideWidthOnly, density = 2f, cover = null)
-        val narrowBitmap = renderBookEdgeBackground(narrowWidthOnly, density = 2f, cover = null)
-        val narrowKeepBitmap = renderBookEdgeBackground(narrowKeep, density = 2f, cover = null)
-        val x = narrowWidthOnly.pagesLeftDp + narrowWidthOnly.pagesWidthDp * 0.5f
-        assertTrue(wideWidthOnly.bookTopDp < narrowKeep.bookTopDp)
-        // At the shared top of the book, Width only is opaque while keep-aspect
-        // at 172 dp is still transparent (its book is much shorter).
-        assertEquals(
-            0xFF,
-            Color.alpha(pixel(narrowBitmap, narrowWidthOnly, x, narrowWidthOnly.bookTopDp + 1f)),
-        )
-        assertEquals(
-            0,
-            Color.alpha(pixel(narrowKeepBitmap, narrowKeep, x, narrowWidthOnly.bookTopDp + 1f)),
-        )
-        // Top/bottom transparent boundaries of the wide baseline stay intact.
-        assertEquals(0, Color.alpha(pixel(wideBitmap, wideWidthOnly, x, wideWidthOnly.bookTopDp - 2f)))
-        assertEquals(
-            0,
-            Color.alpha(
-                pixel(
-                    narrowBitmap,
-                    narrowWidthOnly,
-                    x,
-                    narrowWidthOnly.bookTopDp + narrowWidthOnly.bookHeightDp + 2f,
-                ),
-            ),
-        )
     }
 }
