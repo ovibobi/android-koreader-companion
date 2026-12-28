@@ -36,8 +36,8 @@ import kotlin.math.min
  * - Pages layout mirrors the HTML flex row:
  *   `page-text (flex: 1)` | `ribbon (height 45% pagesH, aspect .72)` at the
  *   fore-edge, so the text/author can run right up to the bookmark. The
- *   outside gutter holds the percentage speech bubble with the combined
- *   "current / total" page numbers stacked directly under it.
+ *   outside gutter holds the two-line percentage speech bubble with the
+ *   combined "current / total" page numbers inside it.
  * - Owner follow-up (bubble pass): the percentage moved outside the pages,
  *   right of the book, as a small white speech bubble with a black border,
  *   bold black sans-serif text and a left-pointing caret touching the pages'
@@ -53,12 +53,14 @@ import kotlin.math.min
  *   (cream below, with the dark boundary line between), instead of the fixed
  *   55.3% split in the original mock. The large percentage rides that fill
  *   boundary vertically.
- * - Owner follow-up (option B): the current/total page numbers moved out of
- *   the pages into the outside right gutter, stacked under the percentage
- *   bubble (which is clamped up near 100% so the stack stays inside the
- *   widget). The gutter widens when needed to fit the combined numbers line.
- *   The ribbon bookmark moved to the fore-edge (right edge of the pages),
- *   still top-aligned to the green fill boundary and shrinking near 100%.
+ * - Owner follow-up (option B): the ribbon bookmark moved to the fore-edge
+ *   (right edge of the pages), still top-aligned to the green fill boundary
+ *   and shrinking near 100%.
+ * - Owner follow-up (option A): the current/total page numbers live INSIDE the
+ *   white speech bubble as a second centred line under the percentage
+ *   (`.bubble-pages` 0.50em bold, `.10em` gap, `.24em` vertical padding), so
+ *   the outside page-number line/outline is gone and the gutter returns to
+ *   `3.4 * bubbleFont` like the approved cell-size mock.
  * - Missing author/time/pages are omitted (Mihon etc.).
  * - Empty state (`showProgress = false`) hides ribbon and progress column so
  *   the setup message can use the full page width.
@@ -86,9 +88,8 @@ internal const val BOOK_EDGE_BUBBLE_FONT_HEIGHT_FRACTION = 0.058f
 internal const val BOOK_EDGE_BUBBLE_FONT_MIN_SP = 10.5f
 /** Keep the outside percentage pill compact/small like the approved mock. */
 internal const val BOOK_EDGE_BUBBLE_FONT_MAX_SP = 13f
-internal const val BOOK_EDGE_PAGE_NUMBERS_SEPARATOR_EM = 0.9f
-internal const val BOOK_EDGE_PAGE_NUMBERS_GAP_EM = 0.42f
-internal const val BOOK_EDGE_PAGE_NUMBERS_EDGE_GAP_DP = 1f
+/** Option A `.bubble-pages { font-size: .50em }` relative to the percentage. */
+internal const val BOOK_EDGE_BUBBLE_PAGES_FONT_SCALE = 0.5f
 internal data class BookEdgeFonts(
     val titleFontSp: Float,
     val authorFontSp: Float,
@@ -157,11 +158,7 @@ internal data class BookEdgeLayout(
     val bubbleCaretHalfHeightDp: Float,
     val bubbleCenterDp: Float,
     val bubbleBorderWidthDp: Float,
-    val pageNumbersLeftDp: Float,
-    val pageNumbersTopDp: Float,
-    val pageNumbersWidthDp: Float,
-    val pageNumbersHeightDp: Float,
-    val pageNumberLineHeightDp: Float,
+    val bubblePagesGapDp: Float,
 )
 
 /**
@@ -190,50 +187,32 @@ internal fun bookEdgeFonts(heightDp: Float): BookEdgeFonts {
     val rawTitle = min(pagesW * 0.046f, pagesH * 0.311f)
     val rawAuthor = min(pagesW * 0.0275f, pagesH * 0.176f)
     val rawTime = min(pagesW * 0.0235f, pagesH * 0.150f)
-    val rawPagesCount = min(pagesW * 0.0335f, pagesH * 0.213f)
     val baseTitle = maxOf(rawTitle, 8f).coerceAtMost(24f)
     val baseAuthor = maxOf(rawAuthor, 4.4f).coerceAtMost(13f)
     val baseTime = maxOf(rawTime, 4.2f).coerceAtMost(11f)
-    val basePagesCount = maxOf(rawPagesCount, 5.2f).coerceAtMost(16f)
+    val percentFont = (basePercent * bubbleScale).coerceIn(
+        BOOK_EDGE_BUBBLE_FONT_MIN_SP,
+        BOOK_EDGE_BUBBLE_FONT_MAX_SP,
+    )
 
     return BookEdgeFonts(
         titleFontSp = (baseTitle * heightScale).coerceIn(8f, 24f) * BOOK_EDGE_TITLE_FONT_SCALE,
         authorFontSp = (baseAuthor * heightScale).coerceIn(4.4f, 13f),
         timeFontSp = (baseTime * heightScale).coerceIn(4.2f, 11f) * BOOK_EDGE_TIME_FONT_SCALE,
-        percentFontSp = (basePercent * bubbleScale).coerceIn(
-            BOOK_EDGE_BUBBLE_FONT_MIN_SP,
-            BOOK_EDGE_BUBBLE_FONT_MAX_SP,
-        ),
-        pagesCountFontSp = (basePagesCount * heightScale).coerceIn(5.2f, 16f),
+        percentFontSp = percentFont,
+        pagesCountFontSp = percentFont * BOOK_EDGE_BUBBLE_PAGES_FONT_SCALE,
     )
 }
 
-/** Right gutter reserved for the outside percentage bubble and page numbers. */
-internal fun bookEdgeBubbleGutter(fontSp: Float, pageNumbersWidthDp: Float = 0f): Float {
-    val bubbleGutter = fontSp * 3.4f
-    if (pageNumbersWidthDp <= 0f) return bubbleGutter
-    return maxOf(bubbleGutter, pageNumbersWidthDp + fontSp * 0.58f + 2f)
-}
+/** Right gutter reserved for the outside two-line percentage bubble. */
+internal fun bookEdgeBubbleGutter(fontSp: Float): Float = fontSp * 3.4f
 
 private fun bookEdgeBookWidth(
     widthDp: Float,
     bubbleFontSp: Float,
-    pageNumbersWidthDp: Float = 0f,
 ): Float =
-    (widthDp * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp, pageNumbersWidthDp))
+    (widthDp * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
         .coerceAtLeast(widthDp * 0.25f)
-
-internal fun bookEdgePageNumbersTextWidth(
-    currentPageTextWidthDp: Float,
-    totalPageTextWidthDp: Float,
-    pagesCountFontSp: Float,
-    fontScale: Float = 1f,
-): Float {
-    val scale = fontScale.coerceIn(0.5f, 3f)
-    return currentPageTextWidthDp.coerceAtLeast(0f) +
-        totalPageTextWidthDp.coerceAtLeast(0f) +
-        pagesCountFontSp * BOOK_EDGE_PAGE_NUMBERS_SEPARATOR_EM * scale
-}
 
 private fun bookEdgeLeftWidth(bookWidthDp: Float, bookHeightDp: Float): Float =
     min(bookWidthDp * 0.23f, bookHeightDp * 1.06f).coerceAtMost(bookWidthDp * 0.35f)
@@ -250,8 +229,7 @@ internal fun bookEdgeLayout(
     hasTime: Boolean,
     hasPages: Boolean,
     percentTextWidthDp: Float,
-    currentPageTextWidthDp: Float,
-    totalPageTextWidthDp: Float,
+    pageNumbersTextWidthDp: Float,
     progressFraction: Float,
     showProgress: Boolean = true,
     fontScale: Float = 1f,
@@ -268,25 +246,9 @@ internal fun bookEdgeLayout(
     // Height and vertical geometry fill the granted cell height; only the
     // horizontal book, pages and text extents flex with the granted width.
     val showPageNumbers = showProgress && hasPages
-    val pageNumbersTextWidth = if (showPageNumbers) {
-        bookEdgePageNumbersTextWidth(
-            currentPageTextWidthDp,
-            totalPageTextWidthDp,
-            fonts.pagesCountFontSp,
-            scale,
-        )
-    } else {
-        0f
-    }
-    val pageNumbersSlack = if (showPageNumbers) {
-        maxOf(2f, pageNumbersTextWidth * 0.12f)
-    } else {
-        0f
-    }
-    val pageNumbersWidth = pageNumbersTextWidth + pageNumbersSlack
-    val gutter = bookEdgeBubbleGutter(fonts.percentFontSp, pageNumbersWidth)
-    val bookW = bookEdgeBookWidth(w, fonts.percentFontSp, pageNumbersWidth)
-    val baselineBookW = bookEdgeBookWidth(BOOK_EDGE_BASELINE_WIDTH_DP, fonts.percentFontSp, pageNumbersWidth)
+    val gutter = bookEdgeBubbleGutter(fonts.percentFontSp)
+    val bookW = bookEdgeBookWidth(w, fonts.percentFontSp)
+    val baselineBookW = bookEdgeBookWidth(BOOK_EDGE_BASELINE_WIDTH_DP, fonts.percentFontSp)
     val bookH = h * BOOK_EDGE_BOOK_MAX_HEIGHT_FRACTION
     // Keep the baseline cover/spine width while the book flexes, except when
     // the granted width is so narrow that the gutter leaves less than the
@@ -389,51 +351,67 @@ internal fun bookEdgeLayout(
     val textBlockH = titleMaxLines * titleLineH + detailsH
     val textTop = pagesTop + ((pagesH - textBlockH) / 2f).coerceAtLeast(0f)
 
-    // Owner follow-up (option B): the percentage sits outside right in a white
-    // speech bubble whose caret points at the pages fore-edge and whose centre
-    // rides the fill boundary (clamped 2%..98% of the pages height), with the
-    // combined page numbers stacked directly under it.
-    val numberLineH = fonts.pagesCountFontSp * BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR * scale
-    val pageNumbersGap = if (showPageNumbers) {
-        maxOf(1f, fonts.pagesCountFontSp * BOOK_EDGE_PAGE_NUMBERS_GAP_EM * scale)
-    } else {
-        0f
-    }
-    val pageNumbersHeight = if (showPageNumbers) numberLineH else 0f
-    val bubbleStackBelow = if (showPageNumbers) {
-        pageNumbersGap + pageNumbersHeight + BOOK_EDGE_PAGE_NUMBERS_EDGE_GAP_DP
-    } else {
-        0f
-    }
-
+    // Owner follow-up (option A): the percentage and combined page numbers sit
+    // outside right in one white two-line speech bubble whose caret points at
+    // the pages fore-edge and whose centre rides the fill boundary (clamped
+    // 2%..98% of the pages height), kept inside the widget cell. Proportions
+    // follow the approved widget-scale mock: `.bubble-pct` 1em, `.bubble-pages`
+    // .50em, gap .10em, padding .24em .46em, border .05em (1.2..2dp).
     val bubbleFs = fonts.percentFontSp * scale
     val bubbleBorder = (bubbleFs * 0.05f).coerceIn(1.2f, 2f)
     val bubblePadH = bubbleFs * 0.46f
-    val bubblePadV = bubbleFs * 0.16f
-    val bubbleLineH = bubbleFs * 1.05f
-    val bubbleBodyH = if (showPercent) bubbleLineH + 2f * bubblePadV + 2f * bubbleBorder else 0f
-    val bubbleTextSlack = if (showPercent) {
-        maxOf(1.5f, percentTextWidthDp.coerceAtLeast(0f) * 0.08f)
+    val bubblePadV = bubbleFs * 0.24f
+    val bubbleLineH = bubbleFs
+    val bubblePagesLineH = fonts.pagesCountFontSp * 1.05f * scale
+    val bubblePagesGap = if (showPageNumbers) bubbleFs * 0.10f else 0f
+    val bubblePagesBlockH = if (showPageNumbers) bubblePagesGap + bubblePagesLineH else 0f
+    val bubbleBodyH = if (showPercent) {
+        bubbleLineH + bubblePagesBlockH + 2f * bubblePadV + 2f * bubbleBorder
+    } else {
+        0f
+    }
+    val bubbleMaxTextW = if (showPercent) {
+        maxOf(
+            percentTextWidthDp.coerceAtLeast(0f),
+            if (showPageNumbers) pageNumbersTextWidthDp.coerceAtLeast(0f) else 0f,
+        )
+    } else {
+        0f
+    }
+    val bubbleTextSlack = if (showPercent) maxOf(1.5f, bubbleMaxTextW * 0.08f) else 0f
+    val bubbleCaretW = if (showPercent) bubbleFs * 0.58f else 0f
+    val bubbleCaretHalfH = if (showPercent) bubbleFs * 0.42f else 0f
+    val bubbleCaretInset = (bubbleBodyH * 0.10f).coerceIn(1f, 2f)
+    val bubbleDesiredLeft = pagesRight + bubbleCaretW - bubbleCaretInset
+    val bubbleAvailableW = if (showPercent) {
+        (w - 1f - bubbleDesiredLeft).coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val bubbleNaturalW = if (showPercent) {
+        bubbleMaxTextW + bubbleTextSlack + 2f * bubblePadH + 2f * bubbleBorder
+    } else {
+        0f
+    }
+    // Shrink the horizontal padding (down to .16em) when a wide line such as
+    // 4-digit page numbers would otherwise spill outside the widget cell.
+    val bubbleMinW = if (showPercent) {
+        bubbleMaxTextW + bubbleTextSlack + 2f * (bubbleFs * 0.16f) + 2f * bubbleBorder
     } else {
         0f
     }
     val bubbleBodyW = if (showPercent) {
-        percentTextWidthDp.coerceAtLeast(0f) + bubbleTextSlack +
-            2f * bubblePadH + 2f * bubbleBorder
+        bubbleNaturalW.coerceAtMost(maxOf(bubbleAvailableW, bubbleMinW))
     } else {
         0f
     }
-    val bubbleCaretW = if (showPercent) bubbleFs * 0.58f else 0f
-    val bubbleCaretHalfH = if (showPercent) bubbleFs * 0.42f else 0f
-    val bubbleCaretInset = (bubbleBodyH * 0.10f).coerceIn(1f, 2f)
     val rawBubbleCenter = pagesTop + pagesH * progress.coerceIn(0.02f, 0.98f)
-    val bubbleTopMax = (h - bubbleBodyH - bubbleStackBelow).coerceAtLeast(0f)
+    val bubbleTopMax = (h - bubbleBodyH).coerceAtLeast(0f)
     val bubbleTop = if (showPercent) {
         (rawBubbleCenter - bubbleBodyH / 2f).coerceIn(0f, bubbleTopMax)
     } else {
         0f
     }
-    val bubbleDesiredLeft = pagesRight + bubbleCaretW - bubbleCaretInset
     val bubbleMaxLeft = (w - bubbleBodyW - 1f).coerceAtLeast(0f)
     val bubbleBodyLeft = if (showPercent) {
         min(bubbleDesiredLeft, bubbleMaxLeft).coerceAtLeast(0f)
@@ -441,18 +419,12 @@ internal fun bookEdgeLayout(
         0f
     }
     val bubbleApexX = if (showPercent) {
-        (bubbleBodyLeft - bubbleCaretW + bubbleCaretInset).coerceAtLeast(0f)
+        pagesRight
     } else {
         0f
     }
     val bubbleCaretBaseX = if (showPercent) bubbleApexX + bubbleCaretW else 0f
     val bubbleCenter = if (showPercent) bubbleTop + bubbleBodyH / 2f else pagesTop + pagesH / 2f
-    val pageNumbersLeft = if (showPageNumbers) bubbleBodyLeft else 0f
-    val pageNumbersTop = if (showPageNumbers) {
-        (bubbleTop + bubbleBodyH + pageNumbersGap).coerceAtMost((h - numberLineH).coerceAtLeast(0f))
-    } else {
-        0f
-    }
 
     return BookEdgeLayout(
         widthDp = w,
@@ -514,11 +486,7 @@ internal fun bookEdgeLayout(
         bubbleCaretHalfHeightDp = bubbleCaretHalfH,
         bubbleCenterDp = bubbleCenter,
         bubbleBorderWidthDp = bubbleBorder,
-        pageNumbersLeftDp = pageNumbersLeft,
-        pageNumbersTopDp = pageNumbersTop,
-        pageNumbersWidthDp = pageNumbersWidth,
-        pageNumbersHeightDp = pageNumbersHeight,
-        pageNumberLineHeightDp = numberLineH,
+        bubblePagesGapDp = bubblePagesGap,
     )
 }
 

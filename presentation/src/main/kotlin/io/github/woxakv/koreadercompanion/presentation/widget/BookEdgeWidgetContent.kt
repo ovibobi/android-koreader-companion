@@ -61,10 +61,9 @@ private fun bookEdgeTextStyle(
  * that follows reading progress, leather spine + inset rounded-left cover-art
  * panel or gold embossed open-book fallback, gold hinge, V-notch ribbon).
  * Native Glance serif Text overlays the dynamic fields: title (up to 2
- * lines), tracked-caps author, time left, the percentage in the outside-right
- * white speech bubble riding the fill boundary. The combined current/total
- * page numbers are drawn into the bitmap directly under that bubble with a
- * soft dark halo so they stay legible over the transparent gutter/wallpaper.
+ * lines), tracked-caps author, time left, and the outside-right white speech
+ * bubble riding the fill boundary with the percentage on top and the combined
+ * current/total page numbers as a smaller second line inside the same pill.
  * Layout/sizing comes from
  * [bookEdgeLayout] using the real granted [LocalSize] (SizeMode.Exact). The
  * book fills the granted height and width (minus the bubble gutter); resizing
@@ -101,8 +100,7 @@ fun BookEdgeWidgetContent(
                 hasTime = false,
                 hasPages = false,
                 percentTextWidthDp = 0f,
-                currentPageTextWidthDp = 0f,
-                totalPageTextWidthDp = 0f,
+                pageNumbersTextWidthDp = 0f,
                 progressFraction = 0f,
                 showProgress = false,
                 fontScale = fontScale,
@@ -153,22 +151,17 @@ fun BookEdgeWidgetContent(
     val percentTextWidthDp = remember(percentText, fonts.percentFontSp, scaledDensity, density) {
         measureBookEdgeSansBoldWidthDp(percentText, fonts.percentFontSp, scaledDensity, density)
     }
-    val currentPageTextWidthDp = remember(currentPageText, fonts.pagesCountFontSp, scaledDensity, density) {
-        currentPageText?.let {
-            measureBookEdgeSerifWidthDp(it, fonts.pagesCountFontSp, scaledDensity, density)
-        } ?: 0f
-    }
-    val totalPageTextWidthDp = remember(totalPageText, fonts.pagesCountFontSp, scaledDensity, density) {
-        totalPageText?.let {
-            measureBookEdgeSerifWidthDp(it, fonts.pagesCountFontSp, scaledDensity, density)
-        } ?: 0f
-    }
     val pageNumbersText = remember(currentPageText, totalPageText) {
         if (currentPageText != null && totalPageText != null) {
             "$currentPageText / $totalPageText"
         } else {
             null
         }
+    }
+    val pageNumbersTextWidthDp = remember(pageNumbersText, fonts.pagesCountFontSp, scaledDensity, density) {
+        pageNumbersText?.let {
+            measureBookEdgeSansBoldWidthDp(it, fonts.pagesCountFontSp, scaledDensity, density)
+        } ?: 0f
     }
     val layout = remember(
         widthDp,
@@ -177,8 +170,7 @@ fun BookEdgeWidgetContent(
         timeLabel != null,
         pageNumbersText != null,
         percentTextWidthDp,
-        currentPageTextWidthDp,
-        totalPageTextWidthDp,
+        pageNumbersTextWidthDp,
         book.progressFraction,
         fontScale,
     ) {
@@ -189,18 +181,16 @@ fun BookEdgeWidgetContent(
             hasTime = timeLabel != null,
             hasPages = pageNumbersText != null,
             percentTextWidthDp = percentTextWidthDp,
-            currentPageTextWidthDp = currentPageTextWidthDp,
-            totalPageTextWidthDp = totalPageTextWidthDp,
+            pageNumbersTextWidthDp = pageNumbersTextWidthDp,
             progressFraction = book.progressFraction,
             fontScale = fontScale,
         )
     }
-    val background = remember(layout, density, book.coverBitmap, pageNumbersText) {
+    val background = remember(layout, density, book.coverBitmap) {
         renderBookEdgeBackground(
             layout = layout,
             density = density,
             cover = book.coverBitmap?.asAndroidBitmap(),
-            pageNumbersText = pageNumbersText,
         )
     }
 
@@ -263,20 +253,21 @@ fun BookEdgeWidgetContent(
             }
         }
 
-        // Outside-right percentage speech bubble: the pill/caret shape is in
-        // the bitmap, the bold sans-serif label is native Glance text centred
-        // in the pill body.
+        // Outside-right two-line percentage/page-numbers bubble: the pill and
+        // caret shape are in the bitmap; both bold sans-serif lines are native
+        // Glance text centred in the pill body.
         if (layout.showPercent && percentText.isNotEmpty()) {
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .padding(start = layout.bubbleBodyLeftDp.dp, top = layout.bubbleBodyTopDp.dp),
             ) {
-                Box(
+                Column(
                     modifier = GlanceModifier
                         .width(layout.bubbleBodyWidthDp.dp)
                         .height(layout.bubbleBodyHeightDp.dp),
-                    contentAlignment = Alignment.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = percentText,
@@ -290,19 +281,27 @@ fun BookEdgeWidgetContent(
                         maxLines = 1,
                         modifier = GlanceModifier.fillMaxWidth(),
                     )
+                    if (layout.showCurrentPage && layout.showTotalPage && pageNumbersText != null) {
+                        if (layout.bubblePagesGapDp > 0f) {
+                            Spacer(GlanceModifier.height(layout.bubblePagesGapDp.dp))
+                        }
+                        Text(
+                            text = pageNumbersText,
+                            style = TextStyle(
+                                color = BookEdgeBubbleTextColor,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = layout.pagesCountFontSp.sp,
+                                textAlign = TextAlign.Center,
+                            ),
+                            maxLines = 1,
+                            modifier = GlanceModifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
     }
-}
-
-private fun measureBookEdgeSerifWidthDp(
-    text: String,
-    fontSp: Float,
-    scaledDensity: Float,
-    density: Float,
-): Float {
-    return measureBookEdgeWidthDp(text, fontSp, scaledDensity, density, Typeface.SERIF)
 }
 
 private fun measureBookEdgeSansBoldWidthDp(
