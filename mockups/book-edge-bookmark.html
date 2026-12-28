@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KOReader — Book edge bookmark widget mockup</title>
+<style>
+  :root {
+    --serif: "Noto Serif", "Times New Roman", Times, "Liberation Serif", serif;
+    --sans: Arial, Helvetica, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: #15171c;
+    color: #9aa0ad;
+    font-family: var(--sans);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 34px 16px 44px;
+  }
+  figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  figcaption { font-size: 12px; line-height: 1.45; letter-spacing: .02em; opacity: .82; text-align: center; max-width: 430px; }
+  figcaption strong { color: #e6e9f0; }
+  .head { width: min(940px, 94vw); text-align: center; }
+  .tag {
+    display: inline-block; margin-bottom: 8px; padding: 4px 10px; border-radius: 4px;
+    background: #3a2c10; color: #f0c869; border: 1px dashed #b98f33;
+    font-size: 11px; font-weight: 700; letter-spacing: .14em;
+  }
+  .head h1 { margin: 0 0 8px; font-size: 21px; color: #e6e9f0; font-weight: 600; }
+  .head p { margin: 0; font-size: 13px; line-height: 1.5; color: #9aa0ad; }
+  .head code, .rules code { color: #d8c9a0; }
+  .sec-title {
+    width: min(940px, 94vw); margin: 2px 0 0; font-size: 11.5px; text-transform: uppercase;
+    letter-spacing: .1em; color: #8f96a6; font-weight: 600; text-align: center;
+  }
+
+  /* ============ WIDGET CELL (transparent, 4x1 cell at 260.8 x 108.8 dp) ============ */
+  .widget {
+    position: relative;
+    width: min(760px, 94vw);
+    aspect-ratio: 260.8 / 108.8;
+    background: transparent;
+    container-type: inline-size;
+  }
+  .scene {
+    position: absolute;
+    inset: 0;
+    /* 1 design dp; all geometry below is BookEdgeBookmarkLayout at 260.8 x 108.8 dp. */
+    --dp: calc(100cqw / 260.8);
+    --progress: 0.67;
+    /* Ribbon height fraction: min(0.45, available cream below fill boundary);
+       at 67% = 1 - 0.67 - 0.046 = 0.284; at 96% the stub fallback is 0.04. */
+    --ribbon-h: 0.284;
+
+    /* Full-cell width-only book: 0.99 x cell width (no bubble gutter). */
+    --book-w: 258.192;
+    --book-h: 106.624;
+    --book-left: 1.304;
+    --book-top: 1.088;
+    --left-w: 46.759;
+    --hinge-w: 3.647;
+    --spine-w: 43.112;
+    --board-h: 7.57;
+    --overhang: 6.611;
+    --lap: 1.173;
+    --pages-left: 48.063;
+    --pages-top: 8.658;
+    --pages-w: 204.822;
+    --pages-h: 91.483;
+    --pages-right: 252.885;
+    --pages-bottom: 100.142;
+
+    --title-fs: 18.187;
+    --author-fs: 8.336;
+    --time-fs: 11.935;
+    --page-fs: 11.2;
+
+    --page-text-left: 58.954;
+    --page-text-w: 153.307;
+
+    /* Option A widened ribbon: 34 dp at 108.8 dp reference (plain dark green). */
+    --ribbon-w: 34;
+    --ribbon-right-gap: 2.048;
+  }
+  .scene--22 { --progress: 0.22; --ribbon-h: 0.45; }
+  .scene--67 { --progress: 0.67; --ribbon-h: 0.284; }
+  .scene--96 { --progress: 0.96; --ribbon-h: 0.04; }
+  /* Near-100% stub rule: hide the page number when the ribbon cannot fit it. */
+  .scene--96 .ribbon-num { display: none; }
+
+  /* ============ BOOK ============ */
+  .book {
+    position: absolute;
+    left: calc(var(--book-left) * var(--dp));
+    top: calc(var(--book-top) * var(--dp));
+    width: calc(var(--book-w) * var(--dp));
+    height: calc(var(--book-h) * var(--dp));
+    background: transparent;
+  }
+
+  /* ---- left: leather spine + inset cover panel + gold hinge ---- */
+  .left-cover {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: calc(var(--left-w) * var(--dp));
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+    z-index: 2;
+  }
+  .leather-spine {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 42% 0 0 42% / 38% 0 0 38%;
+    background-color: #1c2a19;
+    background-image:
+      radial-gradient(120% 100% at 22% 12%, rgba(108, 128, 90, .55), transparent 52%),
+      radial-gradient(90% 90% at 78% 90%, rgba(4, 9, 4, .72), transparent 60%),
+      radial-gradient(rgba(230, 240, 215, .07) .65px, transparent .9px),
+      radial-gradient(rgba(0, 0, 0, .22) .7px, transparent 1px),
+      linear-gradient(160deg, #2b3b26, #1b2818 55%, #101a0f);
+    background-size: auto, auto, 4px 4px, 5px 5px, auto;
+    box-shadow:
+      inset 0 2px 1px rgba(210, 220, 195, .3),
+      inset 2px 0 2px rgba(140, 160, 130, .22),
+      inset -5px 0 8px rgba(0, 0, 0, .5),
+      inset 0 -5px 9px rgba(0, 0, 0, .55);
+  }
+  .leather-spine::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgba(2, 5, 2, .85), inset 0 3px 4px rgba(160, 180, 150, .18);
+    pointer-events: none;
+    z-index: 4;
+  }
+  .cover-art {
+    position: absolute;
+    inset: 5.5% 5.5% 7.5% 7%;
+    border-radius: 38% 5% 5% 38% / 36% 5% 5% 36%;
+    overflow: hidden;
+    container-type: size;
+    background: linear-gradient(145deg, #0e2c39, #174b4c 46%, #0d2730 78%, #07151c);
+    box-shadow:
+      0 0 0 1px rgba(7, 14, 8, .96),
+      0 0 0 2px rgba(216, 190, 135, .32),
+      0 2px 5px rgba(0, 0, 0, .65),
+      inset 0 0 12px rgba(0, 0, 0, .5);
+    z-index: 2;
+  }
+  .cover-art--fallback {
+    background: linear-gradient(145deg, #243820, #182714 55%, #0d160c);
+  }
+  .cover-illustration {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 0;
+  }
+  .cover-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(90% 80% at 58% 58%, rgba(240, 211, 154, .16), transparent 60%),
+      linear-gradient(155deg, rgba(255, 248, 220, .07), transparent 36%);
+    box-shadow: inset 0 0 0 2px rgba(5, 12, 7, .5), inset 2px 2px 5px rgba(255, 235, 190, .12);
+  }
+  .cover-title {
+    position: absolute;
+    top: 6%;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .12em;
+    font-family: Georgia, var(--serif);
+    font-weight: 600;
+    color: #F4E7C7;
+    text-align: center;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, .55);
+    letter-spacing: .08em;
+    white-space: nowrap;
+    z-index: 2;
+  }
+  .cover-title span { font-size: clamp(6px, min(8.6cqw, 8.6cqh), 15px); line-height: 1.05; }
+  .cover-title span:last-child { font-size: clamp(5.5px, min(8.1cqw, 8.1cqh), 14px); }
+  .cover-author {
+    position: absolute;
+    bottom: 5.5%;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-family: Georgia, var(--serif);
+    color: #EDD9AE;
+    font-size: clamp(4.5px, min(4.7cqw, 4.7cqh), 9px);
+    letter-spacing: .15em;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, .6);
+    white-space: nowrap;
+    z-index: 2;
+  }
+  .open-book-icon {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 66%;
+    height: 46%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+    overflow: visible;
+  }
+  .hinge {
+    position: relative;
+    flex: 0 0 calc(var(--hinge-w) * var(--dp));
+    height: 100%;
+    background: linear-gradient(to right,
+      #090C02 0 6%, #3E3318 8% 14%, #F0DA9E 18% 27%, #D8B774 28% 38%,
+      #9E7E42 40% 48%, #0A0F06 52% 56%, #202C19 56% 78%, #3A482E 78% 90%, #0A0F06 92% 100%);
+    box-shadow:
+      inset 0 10px 8px rgba(255, 248, 215, .14),
+      inset 0 -10px 9px rgba(0, 0, 0, .5),
+      2px 0 4px rgba(0, 0, 0, .35);
+    z-index: 2;
+  }
+  .hinge::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, transparent 18%, rgba(255, 244, 204, .28) 23%, transparent 31%);
+    pointer-events: none;
+  }
+
+  /* ---- right: pages + overhanging top/bottom hard covers ---- */
+  .top-cover, .bottom-cover {
+    position: absolute;
+    left: calc((var(--pages-left) - var(--lap) - var(--book-left)) * var(--dp));
+    width: calc((var(--book-w) - (var(--pages-left) - var(--lap) - var(--book-left))) * var(--dp));
+    height: calc(var(--board-h) * var(--dp));
+    z-index: 4;
+    border-radius: 0 999px 999px 0;
+    background: linear-gradient(to bottom,
+      #2B2F1E 0 4%, #8E9673 4% 9%, #D9DEC0 9% 20%, #D4D9B7 20% 27%,
+      #A6AD83 27% 38%, #B5BC92 38% 45%, #A2AA81 45% 52%,
+      #818960 52% 68%, #7C8557 68% 79%, #7B8255 79% 86%, #5A5F3D 86% 93%, #3D4227 93% 100%);
+    box-shadow:
+      0 0 0 1px rgba(4, 6, 1, .92),
+      inset 0 1px 0 rgba(250, 250, 235, .36),
+      inset 0 -2px 2px rgba(0, 0, 0, .45);
+  }
+  .top-cover {
+    top: 0;
+    box-shadow:
+      0 0 0 1px rgba(4, 6, 1, .92),
+      inset 0 1px 0 rgba(250, 250, 235, .36),
+      inset 0 -2px 2px rgba(0, 0, 0, .45),
+      0 calc(var(--board-h) * var(--dp) * .48) calc(var(--board-h) * var(--dp) * .32) rgba(7, 11, 4, .5);
+  }
+  .bottom-cover { bottom: 0; }
+  .top-cover::after, .bottom-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image:
+      repeating-linear-gradient(45deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 4px),
+      radial-gradient(rgba(0, 0, 0, .16) .5px, transparent .8px);
+    background-size: auto, 4px 4px;
+    opacity: .6;
+  }
+
+  .pages {
+    position: absolute;
+    left: calc((var(--pages-left) - var(--book-left)) * var(--dp));
+    top: calc((var(--pages-top) - var(--book-top)) * var(--dp));
+    width: calc(var(--pages-w) * var(--dp));
+    height: calc(var(--pages-h) * var(--dp));
+    overflow: hidden;
+    z-index: 1;
+    background: linear-gradient(to bottom,
+      #efe2c3 0%, #e8d7b7 13.8%, #e5d3b2 50%, #d9c5a4 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(220, 226, 196, .5),
+      inset 0 -2px 2px rgba(58, 48, 28, .45),
+      inset 5px 0 6px rgba(7, 11, 5, .35);
+  }
+  .page-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: calc(var(--pages-h) * var(--progress) * var(--dp));
+    background: linear-gradient(to bottom, #727D4B 0%, #87915E 54.3%, #9AA36F 100%);
+    z-index: 1;
+  }
+  .page-fill::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(0.22 * var(--dp));
+    background: #4E5530;
+  }
+  .page-rules {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background-image: repeating-linear-gradient(to bottom,
+      rgba(40, 44, 22, .24) 0 .65%, transparent .65% 4.6%,
+      rgba(246, 238, 208, .18) 4.6% 5.1%, transparent 5.1% 9.2%);
+    opacity: .62;
+  }
+  .pages::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    background:
+      linear-gradient(to bottom, rgba(220, 226, 196, .5) 0, rgba(220, 226, 196, 0) 2%),
+      linear-gradient(to right, rgba(7, 11, 5, .35) 0, rgba(7, 11, 5, 0) 4.5%),
+      linear-gradient(to top, rgba(58, 48, 28, .45) 0, rgba(58, 48, 28, 0) 4.5%);
+  }
+
+  /* ---- printed page text: title (1.2x) / tracked caps author / time left (1.5x) ---- */
+  .page-text {
+    position: absolute;
+    left: calc((var(--page-text-left) - var(--book-left)) * var(--dp));
+    top: 0;
+    width: calc(var(--page-text-w) * var(--dp));
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    z-index: 6;
+    color: #1b1e0e;
+  }
+  .book-title {
+    margin: 0;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: calc(var(--title-fs) * var(--dp));
+    line-height: 1.34;
+    letter-spacing: .005em;
+    color: #15190A;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px .5px rgba(0, 0, 0, .28);
+  }
+  .book-author {
+    font-family: var(--serif);
+    font-size: calc(var(--author-fs) * var(--dp));
+    line-height: 1.35;
+    letter-spacing: .16em;
+    /* Android tracks letters only; keep the word space narrow like the widget. */
+    word-spacing: -.32em;
+    color: #161A0B;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px .5px rgba(0, 0, 0, .25);
+    padding-top: calc(0.640 * var(--dp));
+    margin-top: calc(1.189 * var(--dp));
+  }
+  .book-time {
+    font-family: var(--serif);
+    font-size: calc(var(--time-fs) * var(--dp));
+    line-height: 1.35;
+    letter-spacing: .03em;
+    color: #242A17;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px .5px rgba(0, 0, 0, .22);
+    margin-top: calc(1.189 * var(--dp));
+  }
+
+  /* ---- plain dark-green ribbon bookmark at the fore-edge, top on the fill boundary ---- */
+  .ribbon {
+    position: absolute;
+    right: calc(var(--ribbon-right-gap) * var(--dp));
+    top: calc(var(--pages-h) * var(--progress) * var(--dp));
+    width: calc(var(--ribbon-w) * var(--dp));
+    height: calc(var(--pages-h) * var(--ribbon-h) * var(--dp));
+    z-index: 5;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+    background: linear-gradient(105deg, #374D38 0%, #243828 16%, #1B2A1B 46%, #152216 78%, #0B130C 100%);
+    filter: drop-shadow(2px 3px 2px rgba(10, 10, 4, .5));
+  }
+  .ribbon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(rgba(180, 195, 165, .16) .5px, transparent .8px),
+      repeating-linear-gradient(45deg, rgba(255, 255, 255, .04) 0 1px, transparent 1px 4px);
+    background-size: 3px 3px, auto;
+    opacity: .8;
+  }
+  .ribbon::after {
+    content: "";
+    position: absolute;
+    left: 5%;
+    right: 5%;
+    top: 1.5%;
+    height: 9%;
+    border-radius: 50%;
+    background: linear-gradient(to bottom, rgba(150, 165, 140, .5), transparent);
+    box-shadow: 0 2px 1px rgba(4, 8, 4, .5);
+  }
+
+  /* ---- ONLY the current page number, gold serif centered on the ribbon ---- */
+  .ribbon-num {
+    position: absolute;
+    right: calc(var(--ribbon-right-gap) * var(--dp));
+    top: calc(var(--pages-h) * var(--progress) * var(--dp));
+    width: calc(var(--ribbon-w) * var(--dp));
+    height: calc(var(--pages-h) * var(--ribbon-h) * var(--dp));
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: calc(1.568 * var(--dp));
+    padding-bottom: calc(var(--pages-h) * var(--ribbon-h) * 0.22 * var(--dp));
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: calc(var(--page-fs) * var(--dp));
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: #F0DA9E;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* ---- visible rules summary (full constants in book-edge-bookmark.md) ---- */
+  .rules {
+    width: min(940px, 94vw);
+    border: 1px solid #2a2e39;
+    border-radius: 10px;
+    background: #1b1e26;
+    padding: 18px 20px 16px;
+    font-size: 12.5px;
+    line-height: 1.48;
+    color: #c7ccd8;
+  }
+  .rules h2 {
+    margin: 0 0 10px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: #e6e9f0;
+  }
+  .rules ul {
+    margin: 0;
+    padding-left: 18px;
+    columns: 2;
+    column-gap: 28px;
+  }
+  .rules li { margin: 0 0 6px; break-inside: avoid; }
+  .rules li::marker { color: #7f8797; }
+  .rules strong { color: #eef1f7; font-weight: 600; }
+  .rules .rules-note { margin: 10px 0 0; color: #8f96a6; font-size: 11.5px; }
+  @media (max-width: 700px) { .rules ul { columns: 1; } }
+
+  /* ---- preview layouts ---- */
+  .compare { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px 30px; width: min(980px, 96vw); }
+  .compare .widget { width: 420px; max-width: 92vw; }
+  .scale-row {
+    width: min(1000px, 96vw);
+    border-radius: 12px;
+    padding: 16px 14px 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .scale-row.light { background: #efece4; color: #33363f; }
+  .scale-row.dark { background: #15171c; border: 1px solid #2a2e39; }
+  .scale-label { font-size: 10.5px; letter-spacing: .14em; font-weight: 700; opacity: .6; }
+  .scale-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 18px; }
+  .scale-grid .widget { width: 296px; max-width: 88vw; }
+  .scale-row.light figcaption { color: #33363f; }
+  .light-cell { background: #efece4; border-radius: 10px; padding: 10px; }
+  .dark-cell { background: #15171c; border: 1px solid #2a2e39; border-radius: 10px; padding: 10px; }
+</style>
+</head>
+<body>
+
+<!-- Reusable inline SVG artwork (no external assets, scripts, or network). -->
+<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7E9C0"/>
+      <stop offset=".42" stop-color="#E2C17F"/>
+      <stop offset=".75" stop-color="#D0A75E"/>
+      <stop offset="1" stop-color="#9C7740"/>
+    </linearGradient>
+    <linearGradient id="cw" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#EAD39E" stop-opacity=".45"/>
+      <stop offset=".35" stop-color="#F3DFAC" stop-opacity=".95"/>
+      <stop offset=".72" stop-color="#CFA55F" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#F1DCA8" stop-opacity=".7"/>
+    </linearGradient>
+    <linearGradient id="ch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B2226"/>
+      <stop offset="1" stop-color="#041014"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="-50" y1="-50" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7E9C0"/>
+      <stop offset=".42" stop-color="#E2C17F"/>
+      <stop offset=".75" stop-color="#D0A75E"/>
+      <stop offset="1" stop-color="#9C7740"/>
+    </linearGradient>
+
+    <symbol id="cover-artwork" viewBox="0 0 180 170">
+      <g fill="#F2E4BE">
+        <circle cx="26" cy="20" r=".9" opacity=".55"/><circle cx="46" cy="35" r=".7" opacity=".4"/>
+        <circle cx="142" cy="17" r=".8" opacity=".5"/><circle cx="166" cy="38" r="1" opacity=".45"/>
+        <circle cx="164" cy="76" r=".7" opacity=".35"/><circle cx="28" cy="58" r=".8" opacity=".4"/>
+        <circle cx="154" cy="112" r=".8" opacity=".4"/><circle cx="54" cy="122" r=".7" opacity=".35"/>
+        <circle cx="176" cy="120" r=".7" opacity=".3"/>
+      </g>
+      <path d="M0 148 C28 134 52 139 76 146 C96 138 114 134 134 143 C155 135 168 141 180 148 L180 170 L0 170 Z" fill="url(#ch)"/>
+      <path d="M0 158 C30 150 58 154 88 159 C116 152 142 152 168 157 L180 159 L180 170 L0 170 Z" fill="#041014" opacity=".9"/>
+      <g fill="none" stroke="url(#cw)" stroke-linecap="round">
+        <path d="M0 135 C38 111 56 66 100 52 C136 40 160 47 180 30" stroke-width="3"/>
+        <path d="M0 113 C40 89 64 58 110 49 C146 42 166 31 180 19" stroke-width="1.6" opacity=".68"/>
+        <path d="M2 152 C46 126 82 98 130 80 C158 69 172 62 180 52" stroke-width="1.35" opacity=".52"/>
+        <path d="M10 84 C38 68 60 50 86 37" stroke-width="1" opacity=".42"/>
+        <path d="M116 156 C148 142 168 124 180 104" stroke-width="1.2" opacity=".4"/>
+      </g>
+      <circle cx="100" cy="88" r="33" fill="none" stroke="#D8B36A" stroke-width=".9" opacity=".55"/>
+      <circle cx="100" cy="88" r="38" fill="none" stroke="#D8B36A" stroke-width=".5" opacity=".3" stroke-dasharray="2 5"/>
+      <path d="M100 56 C116 66 121 88 110 108 C105 117 97 123 100 131 C90 123 82 112 79 99 C76 83 84 67 100 56 Z" fill="url(#cg)" stroke="#F7E8C2" stroke-width=".8"/>
+      <path d="M100 63 V123" fill="none" stroke="#8A6936" stroke-width=".9" opacity=".65"/>
+      <path d="M100 78 C94 84 90 91 89 99 M100 78 C106 84 110 91 111 99 M100 98 C95 104 92 110 91 115 M100 98 C105 104 108 110 109 115" fill="none" stroke="#8A6936" stroke-width=".6" opacity=".55"/>
+      <path d="M64 116 C74 128 88 134 100 136 C114 134 128 126 136 114" fill="none" stroke="#E6C98A" stroke-width=".8" opacity=".55"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="head">
+  <div class="tag">REFERENCE MOCKUP — KOREADER COMPANION</div>
+  <h1>KOReader — Book edge bookmark</h1>
+  <p>New separate <strong>9th</strong> widget on the v0.10.2 base (the existing Book Edge widget is
+    unchanged). Same transparent, full-cell width-only book as Book Edge, with the percentage bubble
+    and total/outside page numbers removed: only the current page number sits on the dark-green
+    ribbon bookmark in gold <code>#F0DA9E</code> serif (~11.2&nbsp;dp at the 260.8&times;108.8&nbsp;dp
+    reference). The ribbon is plain dark green, slightly widened per Option A; there is no gold trim,
+    side hairlines, rule under the number, or other gold accent.</p>
+</header>
+
+<h2 class="sec-title">Cover art and coverless fallback — 67% · page 193</h2>
+<div class="compare">
+  <figure>
+    <div class="widget dark-cell">
+      <div class="scene scene--67">
+        <div class="book">
+          <div class="left-cover">
+            <div class="leather-spine">
+              <div class="cover-art">
+                <svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg>
+                <div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div>
+                <div class="cover-author">PATRICK ROTHFUSS</div>
+              </div>
+            </div>
+            <div class="hinge" aria-hidden="true"></div>
+          </div>
+          <div class="top-cover" aria-hidden="true"></div>
+          <div class="bottom-cover" aria-hidden="true"></div>
+          <div class="pages">
+            <div class="page-fill" aria-hidden="true"></div>
+            <div class="page-rules" aria-hidden="true"></div>
+            <div class="ribbon" aria-hidden="true"></div>
+            <div class="ribbon-num" aria-label="Page 193">193</div>
+          </div>
+          <div class="page-text">
+            <h1 class="book-title">The Name of the Wind</h1>
+            <div class="book-author">PATRICK ROTHFUSS</div>
+            <div class="book-time">7h 33m left</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Cover art state</strong> — 67%, page 193 in gold on the plain widened ribbon; no percentage bubble, no total pages, no outside page numbers.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="widget dark-cell">
+      <div class="scene scene--67">
+        <div class="book">
+          <div class="left-cover">
+            <div class="leather-spine">
+              <div class="cover-art cover-art--fallback">
+                <svg class="open-book-icon" viewBox="-55 -50 110 100" aria-hidden="true">
+                  <g transform="translate(5 7)" fill="#040804" opacity=".7">
+                    <path d="M0 -30 C-16 -40 -36 -42 -50 -36 L-50 30 C-34 25 -16 28 0 38 Z"/>
+                    <path d="M0 -30 C16 -40 36 -42 50 -36 L50 30 C34 25 16 28 0 38 Z"/>
+                  </g>
+                  <path d="M0 -30 C-16 -40 -36 -42 -50 -36 L-50 30 C-34 25 -16 28 0 38 Z" fill="url(#gold)"/>
+                  <path d="M0 -30 C16 -40 36 -42 50 -36 L50 30 C34 25 16 28 0 38 Z" fill="url(#gold)"/>
+                  <path d="M0 -29 V37" stroke="#8A6936" stroke-width="3.5" opacity=".7"/>
+                  <g stroke="#8A6936" stroke-width="2.5" opacity=".5">
+                    <path d="M-14 -20 L-42 -23 M-14 -4 L-42 -7 M-14 12 L-36 9"/>
+                    <path d="M14 -20 L42 -23 M14 -4 L42 -7 M14 12 L36 9"/>
+                  </g>
+                  <g stroke="#F7E8C2" stroke-width="2.2" opacity=".55">
+                    <path d="M-49 -35 L-5 -29"/>
+                    <path d="M49 -35 L5 -29"/>
+                  </g>
+                </svg>
+              </div>
+            </div>
+            <div class="hinge" aria-hidden="true"></div>
+          </div>
+          <div class="top-cover" aria-hidden="true"></div>
+          <div class="bottom-cover" aria-hidden="true"></div>
+          <div class="pages">
+            <div class="page-fill" aria-hidden="true"></div>
+            <div class="page-rules" aria-hidden="true"></div>
+            <div class="ribbon" aria-hidden="true"></div>
+            <div class="ribbon-num" aria-label="Page 193">193</div>
+          </div>
+          <div class="page-text">
+            <h1 class="book-title">The Name of the Wind</h1>
+            <div class="book-author">PATRICK ROTHFUSS</div>
+            <div class="book-time">7h 33m left</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><strong>Coverless fallback</strong> — leather panel with the gold embossed open-book icon; same gold page number on the ribbon.</figcaption>
+  </figure>
+</div>
+
+<h2 class="sec-title">Scale previews — 260.8 × 108.8 dp cell · 22% / 67% / 96% (number hidden on the 96% stub)</h2>
+<div class="scale-row light">
+  <div class="scale-label">LIGHT WALLPAPER</div>
+  <div class="scale-grid">
+    <figure>
+      <div class="widget">
+        <div class="scene scene--22">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 63">63</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>22% · p. 63</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
+        <div class="scene scene--67">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 193">193</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>67% · p. 193</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
+        <div class="scene scene--96">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 276">276</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>96% · p. 276 — ribbon stub, number hidden</figcaption>
+    </figure>
+  </div>
+</div>
+
+<div class="scale-row dark">
+  <div class="scale-label">DARK WALLPAPER</div>
+  <div class="scale-grid">
+    <figure>
+      <div class="widget">
+        <div class="scene scene--22">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 63">63</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>22% · p. 63</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
+        <div class="scene scene--67">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 193">193</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>67% · p. 193</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
+        <div class="scene scene--96">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 276">276</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>96% · p. 276 — ribbon stub, number hidden</figcaption>
+    </figure>
+  </div>
+</div>
+
+<section class="rules" aria-labelledby="rules-title">
+  <h2 id="rules-title">Book Edge Bookmark rules — new separate 9th widget (v0.10.2 base)</h2>
+  <ul>
+    <li><strong>Separate widget:</strong> <code>KOReader - Book edge bookmark</code>; existing
+      Book Edge and all other widgets stay unchanged.</li>
+    <li><strong>Cell / resize:</strong> transparent background (no card); full-cell width-only
+      book: book width = <code>0.99 × cell width</code>, 0.5% side margin, height = 0.98 × cell
+      height vertically centred (no bubble gutter). Height/type/spine/boards/ribbon scale with
+      cell height; width flexes pages/text.</li>
+    <li><strong>Artwork panel:</strong> same as Book Edge at this height — 23% baseline leather
+      spine (of the 250 dp baseline book width, 46.759 dp at the 108.8 dp reference) + gold
+      hinge, inset rounded-left cover art, or leather + gold embossed open-book fallback.</li>
+    <li><strong>Book body:</strong> hard covers 7.1% of height with 6.2% fore-edge overhang and
+      1.1% lap under the hinge; straight pages between the boards.</li>
+    <li><strong>Typography:</strong> title 1.2× baseline (up to 2 lines), tracked-caps author,
+      time-left 1.5× baseline, all serif on the pages; missing fields omitted.</li>
+    <li><strong>Progress fill:</strong> green fills from the top of the pages to the progress
+      boundary; cream below with a thin dark line between.</li>
+    <li><strong>Ribbon:</strong> at the far-right fore-edge, top edge on the fill boundary;
+      reference height 45% of pages height, width 0.72 × reference × 1.147 (Option A widened:
+      34 dp vs Book Edge 29.6 dp at the reference), widening further to fit 3–4 digit page
+      text; plain dark green, no gold trim, hairlines or rule. Height shrinks to fit cream
+      space near 100%; V-notch at 72%.</li>
+    <li><strong>Current page number ONLY:</strong> gold <code>#F0DA9E</code> serif bold,
+      11.2 dp at the 108.8 dp reference (height-scaled 5.2–16 sp), centred on the ribbon above
+      the notch. No percentage bubble, no total pages, no outside page numbers.</li>
+    <li><strong>Near-100% stub:</strong> the page number is hidden when the usable ribbon body
+      above the notch cannot fit the number line (96% shows the ribbon stub with no number);
+      the ribbon itself hides only under 1 dp.</li>
+    <li><strong>Palette:</strong> green leather spine, gold hinge, sage boards, green/cream
+      pages with ruled lines, plain dark-green ribbon, gold page number.</li>
+    <li><strong>States:</strong> cover art and gold fallback; 22% p. 63, 67% p. 193, 96% p. 276
+      (number hidden) at a 260.8 × 108.8 dp cell on light and dark wallpapers.</li>
+  </ul>
+  <p class="rules-note">Full constants, formulas, sizing/wiring, and approximate visual-only
+    details: <a href="book-edge-bookmark.md" style="color:#aeb7c9">book-edge-bookmark.md</a>.
+    Solid gold text matches the Android Glance implementation (Glance Text has no gradient
+    support); CSS textures approximate the Canvas-rendered textures. Existing
+    <a href="book-edge.html" style="color:#aeb7c9">book-edge.html</a> /
+    <a href="book-edge.md" style="color:#aeb7c9">book-edge.md</a> stay unchanged.</p>
+</section>
+
+</body>
+</html>
