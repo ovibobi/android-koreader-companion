@@ -61,6 +61,16 @@ Not built yet: a theme picker (still one fixed black & white e-ink theme by desi
 | ![Home-screen widget](docs/screenshots/home-widget.png) |
 | ![Home-screen widget, close-up](docs/screenshots/home-widget-closeup.png) |
 
+### Fork widgets
+
+Screenshots of the three widgets added in this fork, captured on the Android emulator:
+
+| Widget | Screenshot |
+| --- | --- |
+| **Compact 1-row** — 1-row Currently Reading widget with right-edge progress bar | ![Compact 1-row Currently Reading widget](docs/widget-screenshots/compact-widget.png) |
+| **Book Edge** — colour book-edge widget with page numbers in the percentage bubble | ![Book Edge widget](docs/widget-screenshots/book-edge-widget.png) |
+| **Book Edge Bookmark** — gold current page number on the ribbon, no percentage bubble or total pages | ![Book Edge Bookmark widget](docs/widget-screenshots/book-edge-bookmark-widget.png) |
+
 ## How it works
 
 No network access beyond one optional fallback (a Mihon manga's cover art, only when no local copy
