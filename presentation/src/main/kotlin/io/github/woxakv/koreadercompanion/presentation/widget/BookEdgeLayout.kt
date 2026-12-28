@@ -77,6 +77,9 @@ internal const val BOOK_EDGE_HEIGHT_FONT_GAIN = 1.75f
 internal const val BOOK_EDGE_TITLE_LINE_HEIGHT_FACTOR = 1.34f
 internal const val BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR = 1.35f
 internal const val BOOK_EDGE_MAX_TITLE_LINES = 2
+/** Owner request: title +20% and time-left +50% over the base scale. */
+internal const val BOOK_EDGE_TITLE_FONT_SCALE = 1.2f
+internal const val BOOK_EDGE_TIME_FONT_SCALE = 1.5f
 internal const val BOOK_EDGE_AUTHOR_TRACKING = "\u200A" // hair space ≈ letter-spacing .16em
 internal const val BOOK_EDGE_BUBBLE_FONT_WIDTH_FRACTION = 0.024f
 internal const val BOOK_EDGE_BUBBLE_FONT_HEIGHT_FRACTION = 0.058f
@@ -194,9 +197,9 @@ internal fun bookEdgeFonts(heightDp: Float): BookEdgeFonts {
     val basePagesCount = maxOf(rawPagesCount, 5.2f).coerceAtMost(16f)
 
     return BookEdgeFonts(
-        titleFontSp = (baseTitle * heightScale).coerceIn(8f, 24f),
+        titleFontSp = (baseTitle * heightScale).coerceIn(8f, 24f) * BOOK_EDGE_TITLE_FONT_SCALE,
         authorFontSp = (baseAuthor * heightScale).coerceIn(4.4f, 13f),
-        timeFontSp = (baseTime * heightScale).coerceIn(4.2f, 11f),
+        timeFontSp = (baseTime * heightScale).coerceIn(4.2f, 11f) * BOOK_EDGE_TIME_FONT_SCALE,
         percentFontSp = (basePercent * bubbleScale).coerceIn(
             BOOK_EDGE_BUBBLE_FONT_MIN_SP,
             BOOK_EDGE_BUBBLE_FONT_MAX_SP,
