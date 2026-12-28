@@ -40,13 +40,24 @@ class BookEdgeRendererTest {
         return bitmap.getPixel(x, y)
     }
 
-    private fun expectedBookWidth(w: Float, bubbleFontSp: Float): Float =
-        (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
+    private fun expectedBookWidth(w: Float, bubbleFontSp: Float, pageNumbersWidth: Float): Float =
+        (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp, pageNumbersWidth))
             .coerceAtLeast(w * 0.25f)
 
     private fun expectedBubbleCenter(l: BookEdgeLayout, clampedProgress: Float): Float {
+        val gap = if (l.showCurrentPage) {
+            maxOf(1f, l.pagesCountFontSp * BOOK_EDGE_PAGE_NUMBERS_GAP_EM)
+        } else {
+            0f
+        }
+        val stackBelow = if (l.showCurrentPage) {
+            gap + l.pageNumbersHeightDp + BOOK_EDGE_PAGE_NUMBERS_EDGE_GAP_DP
+        } else {
+            0f
+        }
+        val maxTop = (l.heightDp - l.bubbleBodyHeightDp - stackBelow).coerceAtLeast(0f)
         val top = (l.pagesTopDp + l.pagesHeightDp * clampedProgress - l.bubbleBodyHeightDp / 2f)
-            .coerceIn(0f, (l.heightDp - l.bubbleBodyHeightDp).coerceAtLeast(0f))
+            .coerceIn(0f, maxTop)
         return top + l.bubbleBodyHeightDp / 2f
     }
 
@@ -173,6 +184,49 @@ class BookEdgeRendererTest {
     }
 
     @Test
+    fun `outside page numbers render under the bubble with white glyphs and a crisp dark outline`() {
+        val l = layout()
+        val rendered = renderBookEdgeBackground(l, density = 2f, cover = null, pageNumbersText = "412 / 615")
+        val withoutNumbers = renderBookEdgeBackground(l, density = 2f, cover = null)
+        val label = "page numbers"
+        assertTrue(label, l.showCurrentPage && l.showTotalPage)
+        assertTrue(label, l.pageNumbersLeftDp >= l.pagesRightDp)
+        assertTrue(label, l.pageNumbersTopDp >= l.bubbleBodyTopDp + l.bubbleBodyHeightDp)
+        assertTrue(label, l.pageNumbersLeftDp + l.pageNumbersWidthDp <= l.widthDp + 0.001f)
+        assertTrue(label, l.pageNumbersTopDp + l.pageNumbersHeightDp <= l.heightDp + 0.001f)
+
+        var whiteGlyphPixels = 0
+        var darkOutlinePixels = 0
+        var y = l.pageNumbersTopDp
+        while (y <= l.pageNumbersTopDp + l.pageNumbersHeightDp) {
+            var x = l.pageNumbersLeftDp
+            while (x <= l.pageNumbersLeftDp + l.pageNumbersWidthDp) {
+                val c = pixel(rendered, l, x, y)
+                val a = Color.alpha(c)
+                if (a > 200 && Color.red(c) > 225 && Color.green(c) > 225 && Color.blue(c) > 225) {
+                    whiteGlyphPixels++
+                } else if (a > 0) {
+                    val brightness = Color.red(c) + Color.green(c) + Color.blue(c)
+                    if (brightness < 150) darkOutlinePixels++
+                }
+                x += 0.15f
+            }
+            y += 0.15f
+        }
+        assertTrue("expected white page number glyph pixels, found $whiteGlyphPixels", whiteGlyphPixels > 10)
+        assertTrue("expected dark outline pixels around page numbers, found $darkOutlinePixels", darkOutlinePixels > 10)
+
+        // Without page number text the gutter area is transparent.
+        val probe = pixel(
+            withoutNumbers,
+            l,
+            l.pageNumbersLeftDp + l.pageNumbersWidthDp * 0.5f,
+            l.pageNumbersTopDp + l.pageNumbersHeightDp * 0.5f,
+        )
+        assertEquals(0, Color.alpha(probe))
+    }
+
+    @Test
     fun `pages green fill follows progress with cream below the fill boundary`() {
         val l = layout()
         val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
@@ -268,7 +322,7 @@ class BookEdgeRendererTest {
     }
 
     @Test
-    fun `ribbon renders dark green at the approved between-columns position and is hidden in empty state`() {
+    fun `ribbon renders dark green at the fore-edge and is hidden in empty state`() {
         val normal = layout()
         val empty = layout(hasAuthor = false, hasTime = false, hasPages = false, showProgress = false)
         val normalBitmap = renderBookEdgeBackground(normal, density = 2f, cover = null)
@@ -372,7 +426,7 @@ class BookEdgeRendererTest {
             assertEquals(label, (l.heightDp - l.bookHeightDp) / 2f, l.bookTopDp, 0.001f)
             assertEquals(
                 label,
-                expectedBookWidth(l.widthDp, l.percentFontSp),
+                expectedBookWidth(l.widthDp, l.percentFontSp, l.pageNumbersWidthDp),
                 l.bookWidthDp,
                 0.001f,
             )

@@ -39,7 +39,6 @@ private val BookEdgeTitleColor = ColorProvider(day = Color(0xFF15190A), night = 
 private val BookEdgeAuthorColor = ColorProvider(day = Color(0xFF161A0B), night = Color(0xFF161A0B))
 private val BookEdgeTimeColor = ColorProvider(day = Color(0xFF242A17), night = Color(0xFF242A17))
 private val BookEdgeBubbleTextColor = ColorProvider(day = Color(0xFF111111), night = Color(0xFF111111))
-private val BookEdgePagesColor = ColorProvider(day = Color(0xFF202510), night = Color(0xFF202510))
 private val BookEdgeEmptyColor = ColorProvider(day = Color(0xFF15190A), night = Color(0xFF15190A))
 
 private fun bookEdgeTextStyle(
@@ -63,9 +62,10 @@ private fun bookEdgeTextStyle(
  * panel or gold embossed open-book fallback, gold hinge, V-notch ribbon).
  * Native Glance serif Text overlays the dynamic fields: title (up to 2
  * lines), tracked-caps author, time left, the percentage in the outside-right
- * white speech bubble riding the fill boundary, and the current page
- * (top-right) / total pages (bottom-right) fixed in the right column like the
- * compact widget. Layout/sizing comes from
+ * white speech bubble riding the fill boundary. The combined current/total
+ * page numbers are drawn into the bitmap directly under that bubble with a
+ * soft dark halo so they stay legible over the transparent gutter/wallpaper.
+ * Layout/sizing comes from
  * [bookEdgeLayout] using the real granted [LocalSize] (SizeMode.Exact). The
  * book fills the granted height and width (minus the bubble gutter); resizing
  * width flexes the book/pages/text while height, type and cover scale stay
@@ -163,13 +163,19 @@ fun BookEdgeWidgetContent(
             measureBookEdgeSerifWidthDp(it, fonts.pagesCountFontSp, scaledDensity, density)
         } ?: 0f
     }
+    val pageNumbersText = remember(currentPageText, totalPageText) {
+        if (currentPageText != null && totalPageText != null) {
+            "$currentPageText / $totalPageText"
+        } else {
+            null
+        }
+    }
     val layout = remember(
         widthDp,
         heightDp,
         authorLabel != null,
         timeLabel != null,
-        currentPageText != null,
-        totalPageText != null,
+        pageNumbersText != null,
         percentTextWidthDp,
         currentPageTextWidthDp,
         totalPageTextWidthDp,
@@ -181,7 +187,7 @@ fun BookEdgeWidgetContent(
             heightDp = heightDp,
             hasAuthor = authorLabel != null,
             hasTime = timeLabel != null,
-            hasPages = currentPageText != null && totalPageText != null,
+            hasPages = pageNumbersText != null,
             percentTextWidthDp = percentTextWidthDp,
             currentPageTextWidthDp = currentPageTextWidthDp,
             totalPageTextWidthDp = totalPageTextWidthDp,
@@ -189,11 +195,12 @@ fun BookEdgeWidgetContent(
             fontScale = fontScale,
         )
     }
-    val background = remember(layout, density, book.coverBitmap) {
+    val background = remember(layout, density, book.coverBitmap, pageNumbersText) {
         renderBookEdgeBackground(
             layout = layout,
             density = density,
             cover = book.coverBitmap?.asAndroidBitmap(),
+            pageNumbersText = pageNumbersText,
         )
     }
 
@@ -256,44 +263,6 @@ fun BookEdgeWidgetContent(
             }
         }
 
-        // Right inside page column: current page fixed top-right and total
-        // page fixed bottom-right (the percentage moved outside right).
-        if (layout.showCurrentPage && currentPageText != null) {
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .padding(start = layout.progressContentLeftDp.dp, top = layout.currentPageTopDp.dp),
-            ) {
-                Text(
-                    text = currentPageText,
-                    style = bookEdgeTextStyle(
-                        BookEdgePagesColor,
-                        layout.pagesCountFontSp,
-                        TextAlign.Center,
-                    ),
-                    maxLines = 1,
-                    modifier = GlanceModifier.width(layout.progressContentWidthDp.dp),
-                )
-            }
-        }
-        if (layout.showTotalPage && totalPageText != null) {
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .padding(start = layout.progressContentLeftDp.dp, top = layout.totalPageTopDp.dp),
-            ) {
-                Text(
-                    text = totalPageText,
-                    style = bookEdgeTextStyle(
-                        BookEdgePagesColor,
-                        layout.pagesCountFontSp,
-                        TextAlign.Center,
-                    ),
-                    maxLines = 1,
-                    modifier = GlanceModifier.width(layout.progressContentWidthDp.dp),
-                )
-            }
-        }
         // Outside-right percentage speech bubble: the pill/caret shape is in
         // the bitmap, the bold sans-serif label is native Glance text centred
         // in the pill body.
