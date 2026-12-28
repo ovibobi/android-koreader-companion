@@ -430,9 +430,19 @@ class BookEdgeLayoutTest {
 
         val tallFonts = bookEdgeFonts(109f)
         val tallScale = 1f + (109f / 72f - 1f) * BOOK_EDGE_HEIGHT_FONT_GAIN
-        assertEquals((base.titleFontSp * tallScale).coerceAtMost(24f), tallFonts.titleFontSp, 0.001f)
+        assertEquals(9.6f, base.titleFontSp, 0.001f)
+        assertEquals(6.3f, base.timeFontSp, 0.001f)
+        assertEquals(
+            (base.titleFontSp * tallScale).coerceAtMost(24f * BOOK_EDGE_TITLE_FONT_SCALE),
+            tallFonts.titleFontSp,
+            0.001f,
+        )
         assertEquals((base.authorFontSp * tallScale).coerceAtMost(13f), tallFonts.authorFontSp, 0.001f)
-        assertEquals((base.timeFontSp * tallScale).coerceAtMost(11f), tallFonts.timeFontSp, 0.001f)
+        assertEquals(
+            (base.timeFontSp * tallScale).coerceAtMost(11f * BOOK_EDGE_TIME_FONT_SCALE),
+            tallFonts.timeFontSp,
+            0.001f,
+        )
         val bubbleScale = 109f / 72f
         assertEquals(
             (base.percentFontSp * bubbleScale).coerceAtMost(BOOK_EDGE_BUBBLE_FONT_MAX_SP),
