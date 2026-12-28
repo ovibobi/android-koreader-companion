@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.2] - 2026-12-28
+
+### Added
+- Tracked Book Edge HTML mockup and rules spec under `mockups/`
+  (`book-edge.html`, `book-edge.md`, `README.md`), kept in sync with the
+  shipped widget appearance.
+- Worker playbook (`docs/WORKER_PLAYBOOK.md`) documenting build, emulator,
+  widget verification, release and mockup procedures, linked from the README.
+
+### Changed
+- Book Edge **Option A** layout: the current/total page numbers moved inside
+  the outside white percentage speech bubble as a smaller bold black second
+  line centered under the percentage (`67%` over `412 / 615`), with adaptive
+  horizontal padding for 4-digit page ranges and the caret still anchored on
+  the green/cream fill boundary. The outside outlined white serif page
+  numbers, their gap and the right-gutter widening were removed.
+  `mockups/book-edge.html` and `mockups/book-edge.md` were updated to match.
+
 ## [0.10.1] - 2026-12-28
 
 ### Changed
