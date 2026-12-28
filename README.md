@@ -195,6 +195,9 @@ Then:
 `core` and `domain` are pure-JVM modules and build/test without the Android SDK at all; everything
 else needs it.
 
+Repeatable worker procedures (emulator setup, seeding KOReader data, widget verification, release,
+and mockups) are in [`docs/WORKER_PLAYBOOK.md`](docs/WORKER_PLAYBOOK.md).
+
 ### Toolchain notes
 
 - **AGP 9's built-in Kotlin support** means no `org.jetbrains.kotlin.android` plugin in any Android
