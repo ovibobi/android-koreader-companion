@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.1] - 2026-12-28
+
+### Changed
+- Book Edge widget typography: title font size increased by 20% (1.2x the
+  previous baseline) and time-left ("7h 33m left") font size increased by
+  50% (1.5x the previous baseline). Author, page numbers, percentage bubble,
+  cover artwork and the full-cell width-only layout are unchanged.
+
 ## [0.10.0] - 2026-12-28
 
 ### Added
