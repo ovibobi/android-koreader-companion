@@ -110,13 +110,14 @@ class BookEdgeBookmarkRendererTest {
 
     @Test
     fun `ribbon is plain dark green with no gold trim hairlines rule or baked number`() {
-        listOf(0.22f, 0.67f).forEach { progress ->
+        listOf(0.22f, 0.67f, 0.70f, 0.75f, 0.90f, 0.96f, 0.99f).forEach { progress ->
             val l = layout(260.8f, 108.8f, progressFraction = progress)
             val book = l.book
             val bitmap = renderBookEdgeBookmarkBackground(l, density = 2f, cover = null)
             val label = "progress=$progress"
             assertTrue(label, book.showRibbon)
             assertTrue(label, l.showPageNumber)
+            assertEquals(label, progress >= BOOK_EDGE_BOOKMARK_FLIP_THRESHOLD, book.ribbonFlipped)
 
             // Optically dark green ribbon interior, including top edge (no
             // gilded trim) and side edges (no gold hairlines) and centre (no
@@ -174,23 +175,26 @@ class BookEdgeBookmarkRendererTest {
     }
 
     @Test
-    fun `ribbon top edge sits on the green fill boundary at 22 67 and 96 percent`() {
-        listOf(0.22f, 0.67f, 0.96f).forEach { progress ->
+    fun `below 70 percent ribbon hangs down with top edge on the boundary and V-notch at bottom`() {
+        listOf(0.22f, 0.50f, 0.67f, 0.69f).forEach { progress ->
             val l = layout(260.8f, 108.8f, progressFraction = progress)
             val book = l.book
             val bitmap = renderBookEdgeBookmarkBackground(l, density = 2f, cover = null)
             val label = "progress=$progress"
             val x = book.ribbonLeftDp + book.ribbonWidthDp * 0.5f
 
+            assertFalse(label, book.ribbonFlipped)
             assertEquals(label, book.fillBottomDp, book.ribbonTopDp, 0.001f)
             assertTrue(label, book.showRibbon)
             assertTrue(label, book.ribbonHeightDp > 1f)
-            if (progress >= 0.96f) {
-                assertFalse("$label near-100 stub hides number", l.showPageNumber)
-                assertFalse(label, book.showCurrentPage)
-            } else {
-                assertTrue(label, l.showPageNumber)
-            }
+            assertTrue(label, l.showPageNumber)
+            val below = book.pagesBottomDp - book.fillBottomDp
+            val gap = book.pagesHeightDp * 0.046f
+            val expectedH = minOf(
+                book.pagesHeightDp * 0.45f,
+                if (below > gap) below - gap else below,
+            )
+            assertEquals(label, expectedH, book.ribbonHeightDp, 0.001f)
 
             val above = pixel(bitmap, l, x, book.fillBottomDp - 2f)
             assertEquals(label, 0xFF, Color.alpha(above))
@@ -206,6 +210,97 @@ class BookEdgeBookmarkRendererTest {
             val brightness = Color.red(inside) + Color.green(inside) + Color.blue(inside)
             assertTrue("$label ribbon dark, brightness=$brightness", brightness < 260)
             assertTrue("$label ribbon green-ish", Color.green(inside) >= Color.blue(inside))
+
+            // Hanging ribbon keeps its bottom V-notch: near the bottom the
+            // centre is open cream while the side edge is still ribbon.
+            val notchY = book.ribbonTopDp + book.ribbonHeightDp * 0.80f
+            val notchCenter = pixel(bitmap, l, x, notchY)
+            assertEquals(label, 0xFF, Color.alpha(notchCenter))
+            val notchCenterBrightness =
+                Color.red(notchCenter) + Color.green(notchCenter) + Color.blue(notchCenter)
+            assertTrue(
+                "$label notch centre should be cream, brightness=$notchCenterBrightness",
+                notchCenterBrightness > 420,
+            )
+            val notchSide = pixel(
+                bitmap,
+                l,
+                book.ribbonLeftDp + book.ribbonWidthDp * 0.12f,
+                notchY,
+            )
+            assertEquals(label, 0xFF, Color.alpha(notchSide))
+            val notchSideBrightness =
+                Color.red(notchSide) + Color.green(notchSide) + Color.blue(notchSide)
+            assertTrue(
+                "$label notch side should be dark ribbon, brightness=$notchSideBrightness",
+                notchSideBrightness < 260,
+            )
+        }
+    }
+
+    @Test
+    fun `at or above 70 percent ribbon flips - bottom edge on boundary and V-notch at top`() {
+        listOf(0.70f, 0.75f, 0.90f, 0.96f, 0.99f).forEach { progress ->
+            val l = layout(260.8f, 108.8f, progressFraction = progress)
+            val book = l.book
+            val bitmap = renderBookEdgeBookmarkBackground(l, density = 2f, cover = null)
+            val label = "progress=$progress"
+
+            assertTrue(label, book.ribbonFlipped)
+            assertTrue(label, book.showRibbon)
+            assertTrue(label, l.showPageNumber)
+            assertTrue(label, book.showCurrentPage)
+            assertEquals(label, book.pagesHeightDp * 0.45f, book.ribbonHeightDp, 0.001f)
+            assertEquals(label, book.fillBottomDp, book.ribbonTopDp + book.ribbonHeightDp, 0.001f)
+            assertTrue(label, book.ribbonTopDp < book.fillBottomDp)
+            assertTrue(label, book.ribbonTopDp >= book.pagesTopDp - 0.001f)
+
+            // Bottom edge (straight) sits on the fill boundary: just above it
+            // the ribbon is dark green; just below it is the cream page.
+            val bottomX = book.ribbonLeftDp + book.ribbonWidthDp * 0.25f
+            val aboveBottom = pixel(bitmap, l, bottomX, book.fillBottomDp - 1.2f)
+            assertEquals(label, 0xFF, Color.alpha(aboveBottom))
+            val bottomBrightness =
+                Color.red(aboveBottom) + Color.green(aboveBottom) + Color.blue(aboveBottom)
+            assertTrue("$label flipped ribbon bottom dark, brightness=$bottomBrightness", bottomBrightness < 260)
+            assertTrue(label, Color.green(aboveBottom) >= Color.blue(aboveBottom))
+            if (progress <= 0.96f) {
+                val belowBoundary = pixel(bitmap, l, bottomX, book.fillBottomDp + 1.2f)
+                assertEquals(label, 0xFF, Color.alpha(belowBoundary))
+                val belowBrightness =
+                    Color.red(belowBoundary) + Color.green(belowBoundary) + Color.blue(belowBoundary)
+                assertTrue(
+                    "$label below boundary should be cream, brightness=$belowBrightness",
+                    belowBrightness > 420,
+                )
+            }
+
+            // Inverted V-notch at the top: the centre column just under the
+            // apex is ribbon, while the top corners show the green page fill.
+            val topCenter = pixel(
+                bitmap,
+                l,
+                book.ribbonLeftDp + book.ribbonWidthDp * 0.5f,
+                book.ribbonTopDp + minOf(1.5f, book.ribbonHeightDp * 0.05f),
+            )
+            assertEquals(label, 0xFF, Color.alpha(topCenter))
+            val topCenterBrightness =
+                Color.red(topCenter) + Color.green(topCenter) + Color.blue(topCenter)
+            assertTrue("$label top centre apex dark ribbon, brightness=$topCenterBrightness", topCenterBrightness < 260)
+            val topCorner = pixel(
+                bitmap,
+                l,
+                book.ribbonLeftDp + book.ribbonWidthDp * 0.08f,
+                book.ribbonTopDp + book.ribbonHeightDp * 0.02f,
+            )
+            assertEquals(label, 0xFF, Color.alpha(topCorner))
+            val topCornerBrightness =
+                Color.red(topCorner) + Color.green(topCorner) + Color.blue(topCorner)
+            assertTrue(
+                "$label top corner should be green fill outside the notch, brightness=$topCornerBrightness",
+                topCornerBrightness > 200 && topCornerBrightness > topCenterBrightness + 60,
+            )
+            assertTrue(label, Color.green(topCorner) >= Color.blue(topCorner))
         }
     }
 
@@ -276,6 +371,51 @@ class BookEdgeBookmarkRendererTest {
             assertTrue(label, book.bookLeftDp + book.bookWidthDp <= w + 0.001f)
             assertTrue(label, book.ribbonLeftDp >= book.pagesLeftDp)
             assertTrue(label, book.ribbonLeftDp + book.ribbonWidthDp <= book.pagesRightDp + 0.001f)
+        }
+    }
+
+    @Test
+    fun `flipped ribbon renders inside the page block at 2-col narrow and other sizes`() {
+        listOf(
+            Triple(110f, 40f, 2.625f),
+            Triple(110f, 72f, 2.625f),
+            Triple(180f, 72f, 2.625f),
+            Triple(266.2857f, 108.95238f, 2.625f),
+            Triple(500f, 72f, 2.625f),
+        ).forEach { (w, h, density) ->
+            val label = "${w}x$h"
+            listOf(0.70f, 0.96f).forEach { progress ->
+                val l = layout(widthDp = w, heightDp = h, progressFraction = progress)
+                val book = l.book
+                val bitmap = renderBookEdgeBookmarkBackground(l, density = density, cover = null)
+                val pLabel = "$label progress=$progress"
+                assertTrue(pLabel, book.ribbonFlipped)
+                assertTrue(pLabel, l.showPageNumber)
+                assertEquals(pLabel, book.fillBottomDp, book.ribbonTopDp + book.ribbonHeightDp, 0.001f)
+                assertTrue(pLabel, book.ribbonTopDp >= book.pagesTopDp - 0.001f)
+                assertTrue(
+                    pLabel,
+                    book.ribbonTopDp + book.ribbonHeightDp <= book.pagesBottomDp + 0.001f,
+                )
+                val bottom = pixel(
+                    bitmap,
+                    l,
+                    book.ribbonLeftDp + book.ribbonWidthDp * 0.25f,
+                    book.fillBottomDp - 0.8f,
+                )
+                assertEquals(pLabel, 0xFF, Color.alpha(bottom))
+                val bottomBrightness = Color.red(bottom) + Color.green(bottom) + Color.blue(bottom)
+                assertTrue(pLabel, bottomBrightness < 260)
+                val top = pixel(
+                    bitmap,
+                    l,
+                    book.ribbonLeftDp + book.ribbonWidthDp * 0.5f,
+                    book.ribbonTopDp + 1f,
+                )
+                assertEquals(pLabel, 0xFF, Color.alpha(top))
+                val topBrightness = Color.red(top) + Color.green(top) + Color.blue(top)
+                assertTrue(pLabel, topBrightness < 260)
+            }
         }
     }
 

@@ -9,9 +9,11 @@ import android.graphics.Bitmap
  * [BookEdgeBookmarkLayout.book] passed here has `showPercent = false` and zero
  * bubble geometry, so no percentage bubble is drawn, and the ribbon is the
  * plain dark-green Book Edge ribbon (no gold trim, side hairlines or rule).
- * The only renderer-visible difference is the wider ribbon geometry computed
- * by [bookEdgeBookmarkLayout]. The gold page number is native Glance text
- * overlaid in [BookEdgeBookmarkWidgetContent], not baked into this bitmap.
+ * The renderer-visible differences are the wider ribbon geometry and the
+ * 70%-progress upward flip computed by [bookEdgeBookmarkLayout] (the shared
+ * renderer branches only when `ribbonFlipped` is set, so Book Edge stays
+ * unchanged). The gold page number is native Glance text overlaid in
+ * [BookEdgeBookmarkWidgetContent], not baked into this bitmap.
  */
 internal fun renderBookEdgeBookmarkBackground(
     layout: BookEdgeBookmarkLayout,

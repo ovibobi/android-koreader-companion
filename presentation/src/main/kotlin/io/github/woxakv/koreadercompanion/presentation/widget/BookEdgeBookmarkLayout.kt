@@ -33,13 +33,15 @@ import kotlin.math.min
  *   5.2..16 sp floors/ceilings as Book Edge's old page-number font. It is a
  *   native Glance Text overlay (see [BookEdgeBookmarkWidgetContent]); the
  *   bitmap renderer never bakes the number into the ribbon.
- * - Near-100% stub rule: the ribbon height still follows Book Edge's rule
- *   (`min(45% pagesH, available cream space below the fill boundary)`), so at
- *   very high progress it shrinks to a stub. The page number is hidden
- *   (`showPageNumber = false`) whenever the ribbon's usable body above the
- *   V-notch cannot fit the number line vertically (or the measured number
- *   does not fit the ribbon width). The ribbon itself remains rendered while
- *   `showRibbon` is true, so the high-progress state matches Book Edge.
+ * - 70% flip rule (owner-approved): below [BOOK_EDGE_BOOKMARK_FLIP_THRESHOLD]
+ *   the ribbon hangs DOWN from the green/cream fill boundary and shrinks to
+ *   fit the remaining cream space, exactly as before (page number hidden when
+ *   its ribbon body no longer fits it). At/above 70% the ribbon FLIPS: its
+ *   bottom edge sits on the fill boundary and it extends UPWARD into the
+ *   green filled area at full reference length (`45% pagesH`), with the
+ *   V-notch at the top. The gold page number stays upright/centred and is
+ *   visible from 70% through 100% (no hidden stub); the ribbon stays plain
+ *   dark green with no gold trim/hairlines/rule.
  * - Empty state (`showProgress = false`) hides the ribbon/number and gives the
  *   setup message the full pages width, exactly like Book Edge.
  */
@@ -56,6 +58,13 @@ internal const val BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_BOTTOM_PAD_FRACTION = 0.22f
 internal const val BOOK_EDGE_BOOKMARK_MAX_RIBBON_WIDTH_FRACTION_OF_PAGES = 0.55f
 /** Gold accent tone reused from Book Edge's hinge / embossed icon palette. */
 internal const val BOOK_EDGE_BOOKMARK_PAGE_COLOR_ARGB = 0xFFF0DA9E
+/** Owner-approved flip threshold: at/above 70% the ribbon flips upward. */
+internal const val BOOK_EDGE_BOOKMARK_FLIP_THRESHOLD = 0.70f
+/** Flipped ribbon V-notch depth from the top edge (inverted notch). */
+internal const val BOOK_EDGE_BOOKMARK_FLIPPED_NOTCH_FRACTION = 0.28f
+/** Flipped ribbon number box padding (top / bottom of the flipped ribbon). */
+internal const val BOOK_EDGE_BOOKMARK_FLIPPED_NUMBER_TOP_PAD_FRACTION = 0.20f
+internal const val BOOK_EDGE_BOOKMARK_FLIPPED_NUMBER_BOTTOM_PAD_FRACTION = 0.08f
 
 private val BOOK_EDGE_BOOKMARK_REFERENCE_HEIGHT_SCALE =
     1f +
@@ -158,8 +167,10 @@ internal fun bookEdgeBookmarkLayout(
     val progress = if (showProgress) progressFraction.coerceIn(0f, 1f) else 0f
     val fillBottom = pagesTop + pagesH * progress
 
-    // Ribbon: fore-edge, top on the green fill boundary, Option A width with a
-    // fit-for-text minimum. Height rule is unchanged from Book Edge.
+    // Ribbon: fore-edge, Option A width with a fit-for-text minimum. Below 70%
+    // it hangs DOWN from the green fill boundary (height rule unchanged from
+    // Book Edge); at/above 70% it FLIPS so its bottom edge sits on the fill
+    // boundary and it extends UPWARD at full reference length.
     val referenceRibbonH = pagesH * 0.45f
     val optionARibbonW = referenceRibbonH * 0.72f * BOOK_EDGE_BOOKMARK_RIBBON_WIDTH_FACTOR
     val ribbonMarginLeft = pagesW * 0.006f
@@ -180,22 +191,41 @@ internal fun bookEdgeBookmarkLayout(
     val ribbonW = desiredRibbonW.coerceAtMost(maxRibbonW)
     val ribbonRight = pagesRight - if (showProgress) ribbonMarginRight else 0f
     val ribbonLeft = if (showProgress) ribbonRight - ribbonW else 0f
-    val belowBoundary = (pagesBottom - fillBottom).coerceAtLeast(0f)
-    val availableBelow = if (belowBoundary > ribbonBottomGap) {
-        belowBoundary - ribbonBottomGap
+    val ribbonFlipped = showProgress && progress >= BOOK_EDGE_BOOKMARK_FLIP_THRESHOLD
+    val ribbonH: Float
+    val ribbonTop: Float
+    if (ribbonFlipped) {
+        // At/above 70% the ribbon overlaps the green filled area: bottom edge
+        // on the fill boundary, full-length upward (no shrink/stub).
+        ribbonH = referenceRibbonH.coerceAtLeast(0f)
+        ribbonTop = fillBottom - ribbonH
     } else {
-        belowBoundary
+        val belowBoundary = (pagesBottom - fillBottom).coerceAtLeast(0f)
+        val availableBelow = if (belowBoundary > ribbonBottomGap) {
+            belowBoundary - ribbonBottomGap
+        } else {
+            belowBoundary
+        }
+        ribbonH = min(referenceRibbonH, availableBelow).coerceAtLeast(0f)
+        ribbonTop = fillBottom
     }
-    val ribbonH = min(referenceRibbonH, availableBelow).coerceAtLeast(0f)
-    val ribbonTop = fillBottom
     val showRibbon = showProgress && ribbonH >= 1f
 
     // Page number centred horizontally on the ribbon and vertically in the
-    // usable ribbon body above the V-notch (Option A: padding-bottom 22%,
-    // small top padding ~.14em, so it sits quietly above the notch).
-    val numberTopPad = pageNumberFontSp * scale *
-        BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_TOP_PAD_EM
-    val numberBottomPad = ribbonH * BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_BOTTOM_PAD_FRACTION
+    // usable ribbon body. Hanging (below 70%): Option A padding-bottom 22%,
+    // small top padding ~.14em above the bottom V-notch. Flipped (>=70%):
+    // top padding 20% / bottom padding 8% of ribbon height (inverted V-notch
+    // at the top), number stays upright.
+    val numberTopPad: Float
+    val numberBottomPad: Float
+    if (ribbonFlipped) {
+        numberTopPad = ribbonH * BOOK_EDGE_BOOKMARK_FLIPPED_NUMBER_TOP_PAD_FRACTION
+        numberBottomPad = ribbonH * BOOK_EDGE_BOOKMARK_FLIPPED_NUMBER_BOTTOM_PAD_FRACTION
+    } else {
+        numberTopPad = pageNumberFontSp * scale *
+            BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_TOP_PAD_EM
+        numberBottomPad = ribbonH * BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_BOTTOM_PAD_FRACTION
+    }
     val numberBoxHeight = (ribbonH - numberTopPad - numberBottomPad).coerceAtLeast(0f)
     val numberLineHeight = pageNumberFontSp * scale * 1.05f
     val numberFitsWidth = pageNumberTextWidthDp.coerceAtLeast(0f) <=
@@ -268,6 +298,7 @@ internal fun bookEdgeBookmarkLayout(
         ribbonWidthDp = ribbonW,
         ribbonHeightDp = ribbonH,
         showRibbon = showRibbon,
+        ribbonFlipped = ribbonFlipped,
         textLeftDp = textLeft,
         textTopDp = textTop,
         textWidthDp = textWidth,
