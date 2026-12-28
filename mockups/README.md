@@ -19,9 +19,10 @@ widgets' actual shipped appearance.
 ## Current mockups
 
 - [`book-edge.html`](book-edge.html) + [`book-edge.md`](book-edge.md) — **KOReader — Book
-  Edge** widget, current released appearance **v0.10.1** (4x1 cell, transparent
+  Edge** widget, current appearance **Option A on the v0.10.1 base** (4x1 cell, transparent
   background): 23% leather-framed artwork panel on the left (cover art, or gold open-book
   icon fallback), hard-cover boards, page block with green fill tracking progress, title
   (1.2x scale), author, time-left (1.5x scale), ribbon at the fore-edge on the fill
-  boundary, outside-right white percentage speech bubble with left caret, and outlined
-  white serif current/total page numbers stacked under the bubble.
+  boundary, and an outside-right white two-line speech bubble with left caret holding the
+  bold percentage over the smaller current/total page numbers inside the same pill (no
+  outside page numbers).

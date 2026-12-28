@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Book Edge widget mockup — current release (v0.10.1)</title>
+<title>Book Edge widget mockup — Option A (v0.10.1 base)</title>
 <!--
-  Current Book Edge widget appearance, released in v0.10.1.
+  Current Book Edge widget appearance (v0.10.1 base + Option A two-line bubble).
   Source of truth for the Android look: BookEdgeLayout.kt + BookEdgeRenderer.kt
-  and the v0.10.1 emulator screenshots (after-title-1-2x.png / wide-4col-67.png).
+  and the Option A emulator screenshots (22/67/96%).
 
   The widget itself is transparent and fills its granted cell: 23% leather spine
   with inset cover-art panel (or gold open-book fallback), hard-cover boards,
   layered pages with green fill down to the reading progress, ribbon bookmark at
-  the fore-edge whose top rides the fill boundary, outside-right white percentage
-  speech bubble with a left caret touching the fill boundary, and white outlined
-  serif current/total page numbers stacked under the bubble.
+  the fore-edge whose top rides the fill boundary, and an outside-right white
+  two-line speech bubble with a left caret touching the fill boundary: bold 67%
+  on top and smaller bold 412 / 615 centered underneath inside the same pill.
 
   Preview backdrop is presentation-only; the .widget element stays transparent.
 -->
@@ -55,40 +55,37 @@
     --dp: calc(100cqw / 260.8);
     --progress: 0.67;
 
-    --book-w: 204.65;
+    --book-w: 213.992;
     --book-h: 106.624;
-    --book-left: 1.305;
+    --book-left: 1.304;
     --book-top: 1.088;
-    --left-w: 47.07;
-    --hinge-w: 3.671;
-    --spine-w: 43.399;
+    --left-w: 46.759;
+    --hinge-w: 3.647;
+    --spine-w: 43.112;
     --board-h: 7.57;
     --overhang: 6.611;
     --lap: 1.173;
-    --pages-left: 48.375;
+    --pages-left: 48.063;
     --pages-top: 8.658;
-    --pages-w: 150.969;
-    --pages-h: 91.484;
-    --pages-right: 199.344;
+    --pages-w: 160.622;
+    --pages-h: 91.483;
+    --pages-right: 208.685;
     --pages-bottom: 100.142;
 
     --title-fs: 18.187;
     --author-fs: 8.336;
     --time-fs: 11.935;
-    --pages-fs: 10.073;
     --bubble-fs: 13;
 
-    --page-text-left: 54.799;
-    --page-text-w: 108.805;
+    --page-text-left: 56.410;
+    --page-text-w: 117.497;
 
     --ribbon-w: 29.641;
-    --ribbon-right-gap: 1.51;
+    --ribbon-right-gap: 1.606;
 
-    --bubble-h: 20.21;
-    --bubble-left: 203.579;
-    --bubble-top-max: 68.673;
-    --page-numbers-w: 44.0;
-    --page-numbers-gap: 4.231;
+    --bubble-h: 29.765;
+    --bubble-left: 214.225;
+    --bubble-top-max: 77.947;
   }
 
   /* ============ BOOK ============ */
@@ -285,8 +282,8 @@
 
   .pages {
     position: absolute;
-    left: calc(var(--pages-left) * var(--dp));
-    top: calc(var(--pages-top) * var(--dp));
+    left: calc((var(--pages-left) - var(--book-left)) * var(--dp));
+    top: calc((var(--pages-top) - var(--book-top)) * var(--dp));
     width: calc(var(--pages-w) * var(--dp));
     height: calc(var(--pages-h) * var(--dp));
     overflow: hidden;
@@ -341,7 +338,7 @@
   /* ---- printed page text: title (1.2x) / tracked caps author / time left (1.5x) ---- */
   .page-text {
     position: absolute;
-    left: calc(var(--page-text-left) * var(--dp));
+    left: calc((var(--page-text-left) - var(--book-left)) * var(--dp));
     top: 0;
     width: calc(var(--page-text-w) * var(--dp));
     height: 100%;
@@ -428,19 +425,21 @@
     box-shadow: 0 2px 1px rgba(4, 8, 4, .5);
   }
 
-  /* ---- outside-right percentage speech bubble ---- */
+  /* ---- outside-right two-line percentage/page-numbers speech bubble ---- */
   .bubble {
     position: absolute;
-    left: calc(var(--bubble-left) * var(--dp));
+    left: calc((var(--bubble-left) - var(--book-left)) * var(--dp));
     top: clamp(
-      0px,
+      calc(-1 * var(--book-top) * var(--dp)),
       calc((var(--board-h) + var(--pages-h) * var(--progress) - var(--bubble-h) / 2) * var(--dp)),
       calc(var(--bubble-top-max) * var(--dp))
     );
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: .16em .53em;
+    gap: .10em;
+    padding: .24em .46em;
     border: calc(1.2 * var(--dp)) solid #111;
     border-radius: 999px;
     background: #fff;
@@ -448,13 +447,22 @@
     font-family: var(--sans);
     font-weight: 700;
     font-size: calc(var(--bubble-fs) * var(--dp));
-    line-height: 1.05;
-    letter-spacing: -.01em;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     box-shadow: 0 1px 2px rgba(0, 0, 0, .28);
     z-index: 8;
     pointer-events: none;
+  }
+  .bubble-pct {
+    font-size: 1em;
+    line-height: 1;
+    letter-spacing: -.01em;
+  }
+  .bubble-pages {
+    font-size: .50em;
+    line-height: 1.05;
+    letter-spacing: -.005em;
   }
   .bubble::before {
     content: "";
@@ -481,30 +489,6 @@
     border-width: calc(4.16 * var(--dp)) calc(6.14 * var(--dp)) calc(4.16 * var(--dp)) 0;
     border-color: transparent #fff transparent transparent;
     z-index: -1;
-  }
-
-  /* ---- current / total page numbers stacked under the bubble ---- */
-  .page-numbers {
-    position: absolute;
-    left: calc(var(--bubble-left) * var(--dp));
-    top: calc((var(--board-h) + var(--pages-h) * var(--progress) - var(--bubble-h) / 2 + var(--bubble-h) + var(--page-numbers-gap)) * var(--dp));
-    width: calc(var(--page-numbers-w) * var(--dp));
-    height: calc(13.598 * var(--dp));
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--serif);
-    font-weight: 400;
-    font-size: calc(var(--pages-fs) * var(--dp));
-    line-height: 1.35;
-    letter-spacing: .04em;
-    color: #fff;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    -webkit-text-stroke: calc(0.16 * var(--pages-fs) * var(--dp)) #0A0A08;
-    paint-order: stroke fill;
-    text-shadow: 0 calc(0.09 * var(--pages-fs) * var(--dp)) 0 rgba(0, 0, 0, .5);
-    z-index: 7;
   }
 
   /* ---- visible rules summary (full constants in book-edge.md) ---- */
@@ -611,12 +595,14 @@
           <div class="book-time">7h 33m left</div>
         </div>
 
-        <div class="bubble" aria-label="67 percent complete">67%</div>
-        <div class="page-numbers">412 / 615</div>
+        <div class="bubble" aria-label="67 percent complete, page 412 of 615">
+          <div class="bubble-pct">67%</div>
+          <div class="bubble-pages">412 / 615</div>
+        </div>
       </div>
     </div>
   </div>
-  <figcaption>Book Edge — current released appearance (v0.10.1), cover art state</figcaption>
+  <figcaption>Book Edge — current appearance (Option A, v0.10.1 base), cover art state</figcaption>
 </figure>
 
 <figure>
@@ -669,8 +655,10 @@
           <div class="book-time">7h 33m left</div>
         </div>
 
-        <div class="bubble" aria-label="67 percent complete">67%</div>
-        <div class="page-numbers">412 / 615</div>
+        <div class="bubble" aria-label="67 percent complete, page 412 of 615">
+          <div class="bubble-pct">67%</div>
+          <div class="bubble-pages">412 / 615</div>
+        </div>
       </div>
     </div>
   </div>
@@ -678,7 +666,7 @@
 </figure>
 
 <section class="rules" aria-labelledby="rules-title">
-  <h2 id="rules-title">Book Edge rules — v0.10.1</h2>
+  <h2 id="rules-title">Book Edge rules — Option A (v0.10.1 base)</h2>
   <ul>
     <li><strong>Cell / resize:</strong> transparent background (no card); book fills the cell
       (99% width minus right gutter, 98% height). Width-only resize: height, type, spine,
@@ -693,11 +681,12 @@
       boundary; cream below with a thin dark line between.</li>
     <li><strong>Ribbon:</strong> at the far-right fore-edge, top edge on the fill boundary;
       reference 45% of pages height × 0.72 width, shrinking to fit cream space near 100%.</li>
-    <li><strong>Percentage OUTSIDE right:</strong> white rounded pill, black border, bold sans
-      <em>67%</em>, left caret pointing at the fill boundary; follows progress and is clamped
-      near top/bottom.</li>
-    <li><strong>Page numbers OUTSIDE beneath the bubble:</strong> white serif
-      <em>current / total</em> with black outline + hard shadow, 0.42em gap below the pill.</li>
+    <li><strong>Two-line bubble OUTSIDE right:</strong> white rounded pill, black border, bold
+      sans <em>67%</em> over smaller bold black <em>412 / 615</em> (0.50em) centered inside the
+      same pill; left caret pointing at the fill boundary, following progress and clamped near
+      top/bottom; ~29.8dp tall at 266×109dp, with adaptive horizontal padding for 4-digit pages.</li>
+    <li><strong>No outside page numbers:</strong> the current/total line lives only inside the
+      white bubble; no outlined text or shadow is drawn beneath it.</li>
     <li><strong>Palette:</strong> green leather spine, gold hinge, sage boards, green/cream
       pages with ruled lines, dark-green ribbon, white speech bubble.</li>
     <li><strong>States:</strong> cover art and gold fallback shown; sample is 67%,
