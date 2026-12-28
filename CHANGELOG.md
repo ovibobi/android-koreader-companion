@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.4] - 2026-12-28
+
+### Changed
+- Book Edge Bookmark widget: the ribbon bookmark now flips upward at 70%
+  progress or higher so its bottom edge sits on the green/cream fill boundary
+  and it extends upward into the green filled area at full length with an
+  inverted V-notch at the top. The gold current page number stays upright and
+  visible from 70% through 100%, while below 70% the ribbon still hangs down
+  and shrinks as before. The ribbon remains plain dark green with no gold trim
+  or other gold accents, and the existing Book Edge widget is unchanged.
+- Updated the tracked `mockups/book-edge-bookmark.html` and
+  `mockups/book-edge-bookmark.md` mockup and rules with the 70% flip rule.
+
+### Fixed
+- Book Edge Bookmark no longer hides the page number on a near-100% ribbon
+  stub; the number remains visible from 70% to 100%.
+
 ## [0.10.3] - 2026-12-28
 
 ### Added
