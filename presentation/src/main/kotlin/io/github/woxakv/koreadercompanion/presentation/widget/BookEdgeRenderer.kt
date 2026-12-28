@@ -10,7 +10,6 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
@@ -30,10 +29,10 @@ import kotlin.math.sqrt
  * columns. Every pixel outside the book silhouette stays transparent so the
  * launcher wallpaper shows around it (no card / background).
  *
- * Title, author, time left and the percentage are native Glance Text overlaid
- * on top. The outside page numbers are drawn into this bitmap so they can
- * carry a crisp dark outline (plus hard drop shadow) over the transparent
- * gutter, keeping them legible on both light and dark wallpaper.
+ * Title, author, time left and the two-line percentage/page-numbers bubble
+ * text are native Glance Text overlaid on top; everything outside the book
+ * silhouette, including the bubble's pills/caret background, stays transparent
+ * around the shapes.
  *
  * Bitmaps are capped to binder-safe dimensions (max 480 px per side and max
  * 110,000 pixels, i.e. <= ~430 KB ARGB_8888) and regenerated on
@@ -66,7 +65,6 @@ internal fun renderBookEdgeBackground(
     layout: BookEdgeLayout,
     density: Float,
     cover: Bitmap?,
-    pageNumbersText: String? = null,
 ): Bitmap {
     val widthDp = layout.widthDp.coerceAtLeast(1f)
     val heightDp = layout.heightDp.coerceAtLeast(1f)
@@ -90,9 +88,6 @@ internal fun renderBookEdgeBackground(
     drawHingeShadow(canvas, layout)
     if (layout.showPercent) {
         drawBubble(canvas, layout)
-    }
-    if (layout.showCurrentPage && layout.showTotalPage && pageNumbersText != null) {
-        drawPageNumbers(canvas, layout, pageNumbersText)
     }
 
     canvas.restore()
@@ -1014,9 +1009,10 @@ private fun drawHingeShadow(canvas: Canvas, layout: BookEdgeLayout) {
 }
 
 /**
- * Outside-right percentage speech bubble: white capsule pill with a black
- * border and a left-pointing caret whose apex touches the pages fore-edge at
- * [BookEdgeLayout.bubbleCenterDp] (the green/cream fill boundary).
+ * Outside-right two-line percentage/page-numbers speech bubble: white capsule
+ * pill with a black border and a left-pointing caret whose apex touches the
+ * pages fore-edge at [BookEdgeLayout.bubbleCenterDp] (the green/cream fill
+ * boundary). Both text lines are native Glance Text drawn over this pill.
  */
 private fun drawBubble(canvas: Canvas, layout: BookEdgeLayout) {
     val left = layout.bubbleBodyLeftDp
@@ -1063,46 +1059,4 @@ private fun drawBubble(canvas: Canvas, layout: BookEdgeLayout) {
             strokeJoin = Paint.Join.ROUND
         },
     )
-}
-
-/**
- * Combined "current / total" page numbers stacked under the outside bubble.
- * White serif glyphs with a crisp solid near-black outline and a subtle hard
- * drop shadow, so the numbers stay legible on both light and dark wallpaper
- * behind the transparent gutter.
- */
-private fun drawPageNumbers(canvas: Canvas, layout: BookEdgeLayout, text: String) {
-    val width = layout.pageNumbersWidthDp
-    val height = layout.pageNumbersHeightDp
-    if (text.isEmpty() || width <= 0f || height <= 0f) return
-    val textSize = (layout.pageNumberLineHeightDp / BOOK_EDGE_DETAIL_LINE_HEIGHT_FACTOR).coerceAtLeast(1f)
-    val cx = layout.pageNumbersLeftDp + width / 2f
-    val cy = layout.pageNumbersTopDp + height / 2f
-
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-        this.textSize = textSize
-        letterSpacing = 0.04f
-        textAlign = Paint.Align.CENTER
-        color = 0xFFFFFFFF.toInt()
-    }
-    val metrics = textPaint.fontMetrics
-    val baseline = cy - (metrics.ascent + metrics.descent) / 2f
-
-    // Hard drop shadow behind the outline (no blur, small downward offset).
-    val shadowPaint = Paint(textPaint).apply {
-        color = withAlpha(0xFF000000.toInt(), 0.5f)
-    }
-    canvas.drawText(text, cx, baseline + maxOf(0.4f, textSize * 0.09f), shadowPaint)
-
-    // Crisp contour: stroke width ~0.16 em keeps a clean outline without
-    // clogging digits like 391.
-    val outlinePaint = Paint(textPaint).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = textSize * 0.16f
-        strokeJoin = Paint.Join.ROUND
-        color = 0xFF0A0A08.toInt()
-    }
-    canvas.drawText(text, cx, baseline, outlinePaint)
-    canvas.drawText(text, cx, baseline, textPaint)
 }

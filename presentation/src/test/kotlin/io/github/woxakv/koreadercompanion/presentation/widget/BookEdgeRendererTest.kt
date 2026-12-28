@@ -28,8 +28,7 @@ class BookEdgeRendererTest {
         hasTime = hasTime,
         hasPages = hasPages,
         percentTextWidthDp = 16f,
-        currentPageTextWidthDp = 12f,
-        totalPageTextWidthDp = 12f,
+        pageNumbersTextWidthDp = 26f,
         progressFraction = progressFraction,
         showProgress = showProgress,
     )
@@ -40,22 +39,12 @@ class BookEdgeRendererTest {
         return bitmap.getPixel(x, y)
     }
 
-    private fun expectedBookWidth(w: Float, bubbleFontSp: Float, pageNumbersWidth: Float): Float =
-        (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp, pageNumbersWidth))
+    private fun expectedBookWidth(w: Float, bubbleFontSp: Float): Float =
+        (w * BOOK_EDGE_BOOK_WIDTH_FRACTION - bookEdgeBubbleGutter(bubbleFontSp))
             .coerceAtLeast(w * 0.25f)
 
     private fun expectedBubbleCenter(l: BookEdgeLayout, clampedProgress: Float): Float {
-        val gap = if (l.showCurrentPage) {
-            maxOf(1f, l.pagesCountFontSp * BOOK_EDGE_PAGE_NUMBERS_GAP_EM)
-        } else {
-            0f
-        }
-        val stackBelow = if (l.showCurrentPage) {
-            gap + l.pageNumbersHeightDp + BOOK_EDGE_PAGE_NUMBERS_EDGE_GAP_DP
-        } else {
-            0f
-        }
-        val maxTop = (l.heightDp - l.bubbleBodyHeightDp - stackBelow).coerceAtLeast(0f)
+        val maxTop = (l.heightDp - l.bubbleBodyHeightDp).coerceAtLeast(0f)
         val top = (l.pagesTopDp + l.pagesHeightDp * clampedProgress - l.bubbleBodyHeightDp / 2f)
             .coerceIn(0f, maxTop)
         return top + l.bubbleBodyHeightDp / 2f
@@ -95,7 +84,7 @@ class BookEdgeRendererTest {
         // Corners and the area around the book are fully transparent.
         assertEquals(0, Color.alpha(pixel(bitmap, l, 0.5f, 0.5f)))
         assertEquals(0, Color.alpha(pixel(bitmap, l, 249f, 71f)))
-        assertEquals(0, Color.alpha(pixel(bitmap, l, 249f, 36f)))
+        assertEquals(0, Color.alpha(pixel(bitmap, l, 249f, 62f)))
 
         // Spine leather strip above the cover-art panel (dark green).
         val leather = pixel(bitmap, l, l.bookLeftDp + l.spineWidthDp * 0.5f, l.bookTopDp + l.bookHeightDp * 0.02f)
@@ -132,7 +121,7 @@ class BookEdgeRendererTest {
     }
 
     @Test
-    fun `outside percentage bubble is a white pill with black border and left caret on the fill boundary`() {
+    fun `outside two-line percentage bubble is a white pill with black border and left caret on the fill boundary`() {
         listOf(0.22f, 0.67f, 0.96f).forEach { progress ->
             val l = layout(progressFraction = progress)
             val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
@@ -184,46 +173,31 @@ class BookEdgeRendererTest {
     }
 
     @Test
-    fun `outside page numbers render under the bubble with white glyphs and a crisp dark outline`() {
+    fun `no outside page numbers are drawn under the two-line bubble`() {
         val l = layout()
-        val rendered = renderBookEdgeBackground(l, density = 2f, cover = null, pageNumbersText = "412 / 615")
-        val withoutNumbers = renderBookEdgeBackground(l, density = 2f, cover = null)
-        val label = "page numbers"
+        val bitmap = renderBookEdgeBackground(l, density = 2f, cover = null)
+        val label = "no outside page numbers"
         assertTrue(label, l.showCurrentPage && l.showTotalPage)
-        assertTrue(label, l.pageNumbersLeftDp >= l.pagesRightDp)
-        assertTrue(label, l.pageNumbersTopDp >= l.bubbleBodyTopDp + l.bubbleBodyHeightDp)
-        assertTrue(label, l.pageNumbersLeftDp + l.pageNumbersWidthDp <= l.widthDp + 0.001f)
-        assertTrue(label, l.pageNumbersTopDp + l.pageNumbersHeightDp <= l.heightDp + 0.001f)
+        assertTrue(label, l.pagesCountFontSp > 0f)
+        assertTrue(label, l.bubblePagesGapDp > 0f)
 
+        // The old outside white serif glyphs lived under the bubble in the
+        // gutter; that whole strip below the two-line pill must stay free of
+        // white glyph pixels.
         var whiteGlyphPixels = 0
-        var darkOutlinePixels = 0
-        var y = l.pageNumbersTopDp
-        while (y <= l.pageNumbersTopDp + l.pageNumbersHeightDp) {
-            var x = l.pageNumbersLeftDp
-            while (x <= l.pageNumbersLeftDp + l.pageNumbersWidthDp) {
-                val c = pixel(rendered, l, x, y)
-                val a = Color.alpha(c)
-                if (a > 200 && Color.red(c) > 225 && Color.green(c) > 225 && Color.blue(c) > 225) {
+        var y = l.bubbleBodyTopDp + l.bubbleBodyHeightDp + 1f
+        while (y <= l.heightDp - 1f) {
+            var x = l.bubbleBodyLeftDp + 1f
+            while (x <= l.widthDp - 1f) {
+                val c = pixel(bitmap, l, x, y)
+                if (Color.alpha(c) > 200 && Color.red(c) > 225 && Color.green(c) > 225 && Color.blue(c) > 225) {
                     whiteGlyphPixels++
-                } else if (a > 0) {
-                    val brightness = Color.red(c) + Color.green(c) + Color.blue(c)
-                    if (brightness < 150) darkOutlinePixels++
                 }
                 x += 0.15f
             }
             y += 0.15f
         }
-        assertTrue("expected white page number glyph pixels, found $whiteGlyphPixels", whiteGlyphPixels > 10)
-        assertTrue("expected dark outline pixels around page numbers, found $darkOutlinePixels", darkOutlinePixels > 10)
-
-        // Without page number text the gutter area is transparent.
-        val probe = pixel(
-            withoutNumbers,
-            l,
-            l.pageNumbersLeftDp + l.pageNumbersWidthDp * 0.5f,
-            l.pageNumbersTopDp + l.pageNumbersHeightDp * 0.5f,
-        )
-        assertEquals(0, Color.alpha(probe))
+        assertEquals(label, 0, whiteGlyphPixels)
     }
 
     @Test
@@ -426,7 +400,7 @@ class BookEdgeRendererTest {
             assertEquals(label, (l.heightDp - l.bookHeightDp) / 2f, l.bookTopDp, 0.001f)
             assertEquals(
                 label,
-                expectedBookWidth(l.widthDp, l.percentFontSp, l.pageNumbersWidthDp),
+                expectedBookWidth(l.widthDp, l.percentFontSp),
                 l.bookWidthDp,
                 0.001f,
             )
