@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Book Edge Bookmark widget: a NEW separate Book Edge variant showing only
+    the current page number in gold on the plain dark-green ribbon bookmark
+    (no percentage bubble, no total/outside page numbers, no gold accents).
+    Same sizing/resizing as Book Edge: default placement 4x1 (~250 dp wide),
+    targetCellWidth 4 / targetCellHeight 1 for API 31+ launchers with
+    minWidth 250dp as legacy fallback. Horizontally resizeable from 2x1
+    (minResizeWidth 110 dp) through 3x1/4x1/5x1 up to 500 dp wide, with a
+    40 dp height floor tolerance (minResizeHeight 40dp). The book width flexes
+    with the granted width while height, typography and cover stay fixed.
+    resizeMode horizontal|vertical so MIUI / HyperOS exposes resize handles and
+    taller grants center the fixed-height book without clipping. The widget
+    always resizes width only (fixed height, typography and cover scale).
+    updatePeriodMillis 0 matches the other widgets: refreshes come from
+    WidgetRefresher (WorkManager 15-minute fallback, app-open immediate
+    refresh, WidgetLiveRefresh).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/preview_book_edge_bookmark"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="500dp"
+    android:maxResizeHeight="300dp"
+    android:updatePeriodMillis="0"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_book_edge_bookmark_description" />
