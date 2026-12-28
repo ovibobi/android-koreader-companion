@@ -54,7 +54,8 @@
     --dp: calc(100cqw / 260.8);
     --progress: 0.67;
     /* Ribbon height fraction: min(0.45, available cream below fill boundary);
-       at 67% = 1 - 0.67 - 0.046 = 0.284; at 96% the stub fallback is 0.04. */
+       at 67% = 1 - 0.67 - 0.046 = 0.284. At/above 70% the ribbon flips:
+       bottom edge on the boundary, full 0.45 upward. */
     --ribbon-h: 0.284;
 
     /* Full-cell width-only book: 0.99 x cell width (no bubble gutter). */
@@ -89,9 +90,9 @@
   }
   .scene--22 { --progress: 0.22; --ribbon-h: 0.45; }
   .scene--67 { --progress: 0.67; --ribbon-h: 0.284; }
-  .scene--96 { --progress: 0.96; --ribbon-h: 0.04; }
-  /* Near-100% stub rule: hide the page number when the ribbon cannot fit it. */
-  .scene--96 .ribbon-num { display: none; }
+  .scene--69 { --progress: 0.69; --ribbon-h: 0.264; }
+  .scene--70 { --progress: 0.70; --ribbon-h: 0.45; }
+  .scene--96 { --progress: 0.96; --ribbon-h: 0.45; }
 
   /* ============ BOOK ============ */
   .book {
@@ -453,6 +454,34 @@
     pointer-events: none;
   }
 
+  /* ---- 70% flip rule: at/above 70% the ribbon flips upward ---- */
+  /* Bottom edge on the fill boundary, full 45% height upward into the green
+     filled area, inverted V-notch at the top; number stays upright/visible.
+     Plain dark green (no gold trim, side hairlines or rule). */
+  .scene--70 .ribbon,
+  .scene--96 .ribbon {
+    top: auto;
+    bottom: calc(var(--pages-h) * (1 - var(--progress)) * var(--dp));
+    height: calc(var(--pages-h) * 0.45 * var(--dp));
+    clip-path: polygon(0 28%, 50% 0, 100% 28%, 100% 100%, 0 100%);
+    filter: drop-shadow(2px -3px 2px rgba(10, 10, 4, .5));
+  }
+  .scene--70 .ribbon::after,
+  .scene--96 .ribbon::after {
+    top: auto;
+    bottom: 1.5%;
+    background: linear-gradient(to top, rgba(150, 165, 140, .5), transparent);
+    box-shadow: 0 -2px 1px rgba(4, 8, 4, .5);
+  }
+  .scene--70 .ribbon-num,
+  .scene--96 .ribbon-num {
+    top: auto;
+    bottom: calc(var(--pages-h) * (1 - var(--progress)) * var(--dp));
+    height: calc(var(--pages-h) * 0.45 * var(--dp));
+    padding-top: calc(var(--pages-h) * 0.45 * 0.20 * var(--dp));
+    padding-bottom: calc(var(--pages-h) * 0.45 * 0.08 * var(--dp));
+  }
+
   /* ---- visible rules summary (full constants in book-edge-bookmark.md) ---- */
   .rules {
     width: min(940px, 94vw);
@@ -565,7 +594,11 @@
     and total/outside page numbers removed: only the current page number sits on the dark-green
     ribbon bookmark in gold <code>#F0DA9E</code> serif (~11.2&nbsp;dp at the 260.8&times;108.8&nbsp;dp
     reference). The ribbon is plain dark green, slightly widened per Option A; there is no gold trim,
-    side hairlines, rule under the number, or other gold accent.</p>
+    side hairlines, rule under the number, or other gold accent. <strong>70% flip rule:</strong>
+    below 70% progress the ribbon hangs down from the fill boundary and shrinks near 100%; at/above
+    70% it flips so its bottom edge sits on the boundary and it extends upward into the green fill at
+    full length (~41.2&nbsp;dp) with the V-notch at the top and the gold number upright and visible
+    through 100%.</p>
 </header>
 
 <h2 class="sec-title">Cover art and coverless fallback — 67% · page 193</h2>
@@ -600,7 +633,7 @@
         </div>
       </div>
     </div>
-    <figcaption><strong>Cover art state</strong> — 67%, page 193 in gold on the plain widened ribbon; no percentage bubble, no total pages, no outside page numbers.</figcaption>
+    <figcaption><strong>Cover art state</strong> — 67%, page 193 in gold on the plain widened ribbon hanging below the boundary; no percentage bubble, no total pages, no outside page numbers.</figcaption>
   </figure>
 
   <figure>
@@ -651,7 +684,7 @@
   </figure>
 </div>
 
-<h2 class="sec-title">Scale previews — 260.8 × 108.8 dp cell · 22% / 67% / 96% (number hidden on the 96% stub)</h2>
+<h2 class="sec-title">Scale previews — 260.8 × 108.8 dp cell · 22% / 67% / 69% hanging · 70% / 96% flipped (number visible)</h2>
 <div class="scale-row light">
   <div class="scale-label">LIGHT WALLPAPER</div>
   <div class="scale-grid">
@@ -683,6 +716,32 @@
     </figure>
     <figure>
       <div class="widget">
+        <div class="scene scene--69">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 424">424</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>69% · p. 424 — hangs, 24.2 dp</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
+        <div class="scene scene--70">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 431">431</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>70% · p. 431 — flips up, 41.2 dp</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
         <div class="scene scene--96">
           <div class="book">
             <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
@@ -692,7 +751,7 @@
           </div>
         </div>
       </div>
-      <figcaption>96% · p. 276 — ribbon stub, number hidden</figcaption>
+      <figcaption>96% · p. 276 — flipped up, number visible</figcaption>
     </figure>
   </div>
 </div>
@@ -728,6 +787,32 @@
     </figure>
     <figure>
       <div class="widget">
+        <div class="scene scene--69">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 424">424</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>69% · p. 424 — hangs, 24.2 dp</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
+        <div class="scene scene--70">
+          <div class="book">
+            <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
+            <div class="top-cover" aria-hidden="true"></div><div class="bottom-cover" aria-hidden="true"></div>
+            <div class="pages"><div class="page-fill" aria-hidden="true"></div><div class="page-rules" aria-hidden="true"></div><div class="ribbon" aria-hidden="true"></div><div class="ribbon-num" aria-label="Page 431">431</div></div>
+            <div class="page-text"><h1 class="book-title">The Name of the Wind</h1><div class="book-author">PATRICK ROTHFUSS</div><div class="book-time">7h 33m left</div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>70% · p. 431 — flips up, 41.2 dp</figcaption>
+    </figure>
+    <figure>
+      <div class="widget">
         <div class="scene scene--96">
           <div class="book">
             <div class="left-cover"><div class="leather-spine"><div class="cover-art"><svg class="cover-illustration" viewBox="0 0 180 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#cover-artwork"/></svg><div class="cover-title"><span>THE NAME</span><span>OF THE WIND</span></div><div class="cover-author">PATRICK ROTHFUSS</div></div></div><div class="hinge" aria-hidden="true"></div></div>
@@ -737,7 +822,7 @@
           </div>
         </div>
       </div>
-      <figcaption>96% · p. 276 — ribbon stub, number hidden</figcaption>
+      <figcaption>96% · p. 276 — flipped up, number visible</figcaption>
     </figure>
   </div>
 </div>
@@ -760,21 +845,29 @@
       time-left 1.5× baseline, all serif on the pages; missing fields omitted.</li>
     <li><strong>Progress fill:</strong> green fills from the top of the pages to the progress
       boundary; cream below with a thin dark line between.</li>
-    <li><strong>Ribbon:</strong> at the far-right fore-edge, top edge on the fill boundary;
+    <li><strong>Ribbon:</strong> at the far-right fore-edge; below 70% its top edge sits on the
+      fill boundary;
       reference height 45% of pages height, width 0.72 × reference × 1.147 (Option A widened:
       34 dp vs Book Edge 29.6 dp at the reference), widening further to fit 3–4 digit page
-      text; plain dark green, no gold trim, hairlines or rule. Height shrinks to fit cream
-      space near 100%; V-notch at 72%.</li>
+      text; plain dark green, no gold trim, hairlines or rule.</li>
+    <li><strong>70% flip rule:</strong> below 70% the ribbon hangs down from the fill boundary,
+      height <code>min(45% pagesH, available cream space)</code> and shrinks near 100%
+      (69% = 24.2 dp, last hanging); at/above 70% it flips so its bottom edge sits on the fill
+      boundary and it extends upward into the green fill at full 45% (41.2 dp), inverted
+      V-notch at the top; ribbon length jumps at 70% (hanging would be 23.2 dp, flipped is
+      41.2 dp; the 69% hanging ribbon is 24.2 dp).</li>
     <li><strong>Current page number ONLY:</strong> gold <code>#F0DA9E</code> serif bold,
       11.2 dp at the 108.8 dp reference (height-scaled 5.2–16 sp), centred on the ribbon above
-      the notch. No percentage bubble, no total pages, no outside page numbers.</li>
-    <li><strong>Near-100% stub:</strong> the page number is hidden when the usable ribbon body
-      above the notch cannot fit the number line (96% shows the ribbon stub with no number);
-      the ribbon itself hides only under 1 dp.</li>
+      the notch; when flipped it stays upright with 20% top / 8% bottom padding. No percentage
+      bubble, no total pages, no outside page numbers.</li>
+    <li><strong>Number visibility:</strong> hanging below 70% hides the number only if the
+      ribbon body cannot fit the number line or the text overflows the ribbon width; from 70%
+      to 100% the flipped full-length ribbon always keeps the number visible (no hidden stub).</li>
     <li><strong>Palette:</strong> green leather spine, gold hinge, sage boards, green/cream
       pages with ruled lines, plain dark-green ribbon, gold page number.</li>
-    <li><strong>States:</strong> cover art and gold fallback; 22% p. 63, 67% p. 193, 96% p. 276
-      (number hidden) at a 260.8 × 108.8 dp cell on light and dark wallpapers.</li>
+    <li><strong>States:</strong> cover art and gold fallback; 22% p. 63, 67% p. 193, 69% p. 424
+      (hanging) and 70% p. 431 / 96% p. 276 (flipped, number visible) at a 260.8 × 108.8 dp
+      cell on light and dark wallpapers.</li>
   </ul>
   <p class="rules-note">Full constants, formulas, sizing/wiring, and approximate visual-only
     details: <a href="book-edge-bookmark.md" style="color:#aeb7c9">book-edge-bookmark.md</a>.

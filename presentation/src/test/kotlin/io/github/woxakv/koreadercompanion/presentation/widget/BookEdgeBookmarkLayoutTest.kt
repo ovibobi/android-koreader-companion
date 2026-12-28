@@ -163,6 +163,7 @@ class BookEdgeBookmarkLayoutTest {
             assertEquals(label, book.fillBottomDp, book.ribbonTopDp, 0.001f)
             assertEquals(label, expectedH, book.ribbonHeightDp, 0.001f)
             assertEquals(label, book.pagesTopDp + pagesH * 0.67f, book.fillBottomDp, 0.001f)
+            assertFalse(label, book.ribbonFlipped)
             assertTrue(label, book.showRibbon)
             assertTrue(label, book.ribbonHeightDp > 1f)
             assertEquals(
@@ -188,6 +189,7 @@ class BookEdgeBookmarkLayoutTest {
             val label = "progress=$progress"
             assertTrue(label, l.showPageNumber)
             assertTrue(label, book.showCurrentPage)
+            assertFalse(label, book.ribbonFlipped)
             assertEquals(label, book.ribbonLeftDp, l.pageNumberLeftDp, 0.001f)
             assertEquals(label, book.ribbonWidthDp, l.pageNumberWidthDp, 0.001f)
             val expectedTop = book.ribbonTopDp +
@@ -210,25 +212,136 @@ class BookEdgeBookmarkLayoutTest {
     }
 
     @Test
-    fun `near-100 percent ribbon stub hides the page number while ribbon follows Book Edge`() {
-        listOf(0.96f, 0.999f, 1f).forEach { progress ->
+    fun `flip threshold is 70 percent - below 70 hangs down and shrinks`() {
+        listOf(0.0f, 0.22f, 0.50f, 0.67f, 0.69f, 0.699f).forEach { progress ->
             val l = layout(260.8f, 108.8f, progressFraction = progress)
             val book = l.book
             val label = "progress=$progress"
-            assertFalse(label, l.showPageNumber)
-            assertFalse(label, book.showCurrentPage)
+            val pagesH = book.pagesHeightDp
+            val below = book.pagesBottomDp - book.fillBottomDp
+            val gap = pagesH * 0.046f
+            val expectedH = minOf(
+                pagesH * 0.45f,
+                if (below > gap) below - gap else below,
+            )
+            assertFalse(label, book.ribbonFlipped)
             assertEquals(label, book.fillBottomDp, book.ribbonTopDp, 0.001f)
-            if (progress < 0.999f) {
+            assertEquals(label, expectedH, book.ribbonHeightDp, 0.001f)
+            if (expectedH >= 1f) {
                 assertTrue(label, book.showRibbon)
-                assertTrue(label, book.ribbonHeightDp > 1f)
-                assertTrue("$label stub ribbon shorter than number", l.pageNumberHeightDp < l.pageNumberFontSp * 1.05f)
-            } else {
-                assertFalse(label, book.showRibbon)
-                assertTrue(label, book.ribbonHeightDp < 1f)
+            }
+            // Hanging ribbon body still uses the existing top/bottom padding.
+            val expectedTop = book.ribbonTopDp +
+                l.pageNumberFontSp * BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_TOP_PAD_EM
+            assertEquals(label, expectedTop, l.pageNumberTopDp, 0.001f)
+            val expectedHeight = book.ribbonHeightDp -
+                l.pageNumberFontSp * BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_TOP_PAD_EM -
+                book.ribbonHeightDp * BOOK_EDGE_BOOKMARK_RIBBON_NUMBER_BOTTOM_PAD_FRACTION
+            assertEquals(label, expectedHeight, l.pageNumberHeightDp, 0.001f)
+            // 69% is the last hanging step: ~24.2 dp at the reference cell.
+            if (progress == 0.69f) {
+                assertEquals(24.15f, book.ribbonHeightDp, 0.1f)
+                assertTrue(label, l.showPageNumber)
             }
         }
-        // A 67% ribbon is tall enough and shows the number.
-        assertTrue(layout(260.8f, 108.8f, progressFraction = 0.67f).showPageNumber)
+    }
+
+    @Test
+    fun `at or above 70 percent ribbon flips - bottom on boundary and extends upward at full length`() {
+        listOf(0.70f, 0.75f, 0.90f, 0.96f, 0.99f, 1f).forEach { progress ->
+            val l = layout(260.8f, 108.8f, progressFraction = progress)
+            val book = l.book
+            val label = "progress=$progress"
+            val pagesH = book.pagesHeightDp
+            assertTrue(label, book.ribbonFlipped)
+            assertTrue(label, book.showRibbon)
+            assertTrue(label, book.showCurrentPage)
+            assertTrue(label, l.showPageNumber)
+            assertEquals(label, pagesH * 0.45f, book.ribbonHeightDp, 0.001f)
+            assertEquals(label, book.fillBottomDp, book.ribbonTopDp + book.ribbonHeightDp, 0.001f)
+            assertTrue(label, book.ribbonTopDp < book.fillBottomDp)
+            assertTrue(label, book.ribbonTopDp >= book.pagesTopDp - 0.001f)
+            assertTrue(
+                label,
+                book.ribbonTopDp + book.ribbonHeightDp <= book.pagesBottomDp + 0.001f,
+            )
+            // Flipped number box: top padding 20%, bottom padding 8%, centred
+            // horizontally and upright (no rotation) on the ribbon.
+            assertEquals(label, book.ribbonLeftDp, l.pageNumberLeftDp, 0.001f)
+            assertEquals(label, book.ribbonWidthDp, l.pageNumberWidthDp, 0.001f)
+            val expectedTop = book.ribbonTopDp +
+                book.ribbonHeightDp * BOOK_EDGE_BOOKMARK_FLIPPED_NUMBER_TOP_PAD_FRACTION
+            assertEquals(label, expectedTop, l.pageNumberTopDp, 0.001f)
+            val expectedHeight = book.ribbonHeightDp *
+                (1f - BOOK_EDGE_BOOKMARK_FLIPPED_NUMBER_TOP_PAD_FRACTION -
+                    BOOK_EDGE_BOOKMARK_FLIPPED_NUMBER_BOTTOM_PAD_FRACTION)
+            assertEquals(label, expectedHeight, l.pageNumberHeightDp, 0.001f)
+            assertTrue(label, l.pageNumberHeightDp >= l.pageNumberFontSp * 1.05f)
+            assertTrue(
+                label,
+                l.pageNumberTopDp + l.pageNumberHeightDp <= book.ribbonTopDp + book.ribbonHeightDp + 0.001f,
+            )
+        }
+    }
+
+    @Test
+    fun `ribbon length steps up at the 70 percent flip from hanging to full 45 percent`() {
+        val hanging = layout(260.8f, 108.8f, progressFraction = 0.69f)
+        val flipped = layout(260.8f, 108.8f, progressFraction = 0.70f)
+        val pagesH = flipped.book.pagesHeightDp
+        assertEquals(pagesH * 0.264f, hanging.book.ribbonHeightDp, 0.01f)
+        assertEquals(pagesH * 0.45f, flipped.book.ribbonHeightDp, 0.01f)
+        assertEquals(41.17f, flipped.book.ribbonHeightDp, 0.1f)
+        assertTrue(flipped.book.ribbonHeightDp > hanging.book.ribbonHeightDp * 1.7f)
+        // Same ribbon width/left edge on both sides of the flip.
+        assertEquals(hanging.book.ribbonLeftDp, flipped.book.ribbonLeftDp, 0.001f)
+        assertEquals(hanging.book.ribbonWidthDp, flipped.book.ribbonWidthDp, 0.001f)
+        assertEquals(flipped.pageNumberLeftDp, flipped.book.ribbonLeftDp, 0.001f)
+    }
+
+    @Test
+    fun `flip rule holds across 2-col narrow and other granted widths and heights`() {
+        listOf(
+            110f to 40f,
+            110f to 72f,
+            110f to 109f,
+            172f to 109f,
+            180f to 72f,
+            250f to 40f,
+            250f to 72f,
+            266.2857f to 108.95238f,
+            500f to 72f,
+            500f to 300f,
+        ).forEach { (w, h) ->
+            val label = "${w}x$h"
+            val below = layout(w, h, progressFraction = 0.69f)
+            val flipped = layout(w, h, progressFraction = 0.70f)
+            val nearEnd = layout(w, h, progressFraction = 0.96f)
+            assertFalse(label, below.book.ribbonFlipped)
+            assertEquals(label, below.book.fillBottomDp, below.book.ribbonTopDp, 0.001f)
+            assertTrue(label, flipped.book.ribbonFlipped)
+            assertTrue(label, flipped.showPageNumber)
+            assertEquals(
+                label,
+                flipped.book.pagesHeightDp * 0.45f,
+                flipped.book.ribbonHeightDp,
+                0.001f,
+            )
+            assertEquals(
+                label,
+                flipped.book.fillBottomDp,
+                flipped.book.ribbonTopDp + flipped.book.ribbonHeightDp,
+                0.001f,
+            )
+            assertTrue(label, flipped.book.ribbonTopDp >= flipped.book.pagesTopDp - 0.001f)
+            assertTrue(label, nearEnd.showPageNumber)
+            assertTrue(label, nearEnd.book.ribbonFlipped)
+            assertTrue(label, nearEnd.pageNumberHeightDp >= nearEnd.pageNumberFontSp * 1.05f)
+            assertTrue(
+                label,
+                flipped.pageNumberLeftDp + flipped.pageNumberWidthDp <= w + 0.001f,
+            )
+        }
     }
 
     @Test

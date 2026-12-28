@@ -130,6 +130,8 @@ internal data class BookEdgeLayout(
     val ribbonWidthDp: Float,
     val ribbonHeightDp: Float,
     val showRibbon: Boolean,
+    /** Book Edge Bookmark only: ribbon flipped at >=70% (V-notch at top). */
+    val ribbonFlipped: Boolean = false,
     val textLeftDp: Float,
     val textTopDp: Float,
     val textWidthDp: Float,

@@ -356,6 +356,7 @@ private fun drawRibbon(canvas: Canvas, layout: BookEdgeLayout) {
     val w = layout.ribbonWidthDp
     val h = layout.ribbonHeightDp
     if (w <= 0f || h <= 0f) return
+    val flipped = layout.ribbonFlipped
     val notchY = y + h * 0.72f
 
     canvas.save()
@@ -366,18 +367,29 @@ private fun drawRibbon(canvas: Canvas, layout: BookEdgeLayout) {
         layout.pagesBottomDp,
     )
     val path = Path().apply {
-        moveTo(x, y)
-        lineTo(x + w, y)
-        lineTo(x + w, y + h)
-        lineTo(x + w / 2f, notchY)
-        lineTo(x, y + h)
+        if (flipped) {
+            // Book Edge Bookmark >=70%: bottom edge on the fill boundary,
+            // inverted V-notch at the top.
+            val notchDepth = h * BOOK_EDGE_BOOKMARK_FLIPPED_NOTCH_FRACTION
+            moveTo(x, y + notchDepth)
+            lineTo(x + w / 2f, y)
+            lineTo(x + w, y + notchDepth)
+            lineTo(x + w, y + h)
+            lineTo(x, y + h)
+        } else {
+            moveTo(x, y)
+            lineTo(x + w, y)
+            lineTo(x + w, y + h)
+            lineTo(x + w / 2f, notchY)
+            lineTo(x, y + h)
+        }
         close()
     }
     val rect = RectF(x, y, x + w, y + h)
 
     // CSS filter: drop-shadow(2px 3px 2px rgba(10,10,4,.5)) — scaled to ribbon width.
     val shadowDx = w * 0.035f
-    val shadowDy = w * 0.053f
+    val shadowDy = if (flipped) -w * 0.053f else w * 0.053f
     val shadowBlur = maxOf(0.5f, w * 0.075f)
     val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(0xFF0A0A04.toInt(), 0.5f)
@@ -413,16 +425,27 @@ private fun drawRibbon(canvas: Canvas, layout: BookEdgeLayout) {
         canvas.drawLine(hatchX, y + h, hatchX + h, y, hatchPaint)
         hatchX += maxOf(1.6f, w * 0.28f)
     }
-    // ::after top sheen: rounded highlight bar at top 1.5%, height 9%.
-    val sheenRect = RectF(x + w * 0.05f, y + h * 0.015f, x + w * 0.95f, y + h * 0.105f)
+    // ::after top sheen: rounded highlight bar at top 1.5%, height 9%
+    // (mirrored to the bottom boundary edge when the ribbon is flipped).
+    val sheenRect = if (flipped) {
+        RectF(x + w * 0.05f, y + h * 0.895f, x + w * 0.95f, y + h * 0.985f)
+    } else {
+        RectF(x + w * 0.05f, y + h * 0.015f, x + w * 0.95f, y + h * 0.105f)
+    }
+    val sheenShader = if (flipped) {
+        linearGradient(
+            sheenRect.left, sheenRect.bottom, sheenRect.left, sheenRect.top,
+            intArrayOf(withAlpha(0xFF96A58C.toInt(), 0.5f), withAlpha(0xFF96A58C.toInt(), 0f)),
+        )
+    } else {
+        linearGradient(
+            sheenRect.left, sheenRect.top, sheenRect.left, sheenRect.bottom,
+            intArrayOf(withAlpha(0xFF96A58C.toInt(), 0.5f), withAlpha(0xFF96A58C.toInt(), 0f)),
+        )
+    }
     canvas.drawOval(
         sheenRect,
-        fillPaint(
-            linearGradient(
-                sheenRect.left, sheenRect.top, sheenRect.left, sheenRect.bottom,
-                intArrayOf(withAlpha(0xFF96A58C.toInt(), 0.5f), withAlpha(0xFF96A58C.toInt(), 0f)),
-            ),
-        ),
+        fillPaint(sheenShader),
     )
     canvas.restore()
     canvas.restore()

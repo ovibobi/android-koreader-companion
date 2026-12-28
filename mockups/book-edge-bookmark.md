@@ -12,7 +12,7 @@ Both files are kept in sync with the implementation in
 `BookEdgeRenderer.kt`), `BookEdgeBookmarkWidgetContent.kt`,
 `BookEdgeBookmarkGlanceWidget.kt` / `BookEdgeBookmarkWidgetReceiver.kt`, the provider info
 `book_edge_bookmark_widget_info.xml`, and the emulator screenshots
-(`build/emu-book-widget/bookmark-widget/` in the build worktree). Update the mockup and this
+(`build/emu-book-widget/bookmark-flip/`). Update the mockup and this
 spec together whenever the widget's visuals change.
 
 ## Widget identity and wiring
@@ -92,32 +92,47 @@ gold page number on the ribbon. Sizes are derived at the 250×72 dp reference an
   `progressFraction × pagesHeight`; cream remains below. Boundary line between green and
   cream is `max(0.22 dp, 0.003 × pagesHeight)` in `#4E5530`.
 - **Ribbon bookmark**: at the far-right fore-edge of the pages (right gap `1%` of pages width,
-  left gap `0.6%`). Top edge sits exactly on the green/cream fill boundary. Reference height is
+  left gap `0.6%`). Reference height is
   `45%` of pages height. Width is `0.72 × reference height × 1.147` (Option A slightly widened:
   `33.998 dp ≈ 34 dp` at the 108.8 dp reference vs Book Edge's `29.641 dp`); it widens further
   if needed to fit the measured current page text plus `0.35em` horizontal padding on each side,
   capped at `55%` of pages width.
-- **Ribbon height**: `min(45% pagesH, availableBelow)`, where
-  `below = (1 − progress) × pagesH`, `gap = 4.6% × pagesH`, and
-  `availableBelow = below − gap` when `below > gap`, otherwise `below`. Hidden if under `1 dp`.
-  V-notch at `72%` of height.
+- **70% flip rule** (constant `BOOK_EDGE_BOOKMARK_FLIP_THRESHOLD = 0.70`):
+  - **Below 70% (hanging)**: top edge sits exactly on the green/cream fill boundary and the
+    ribbon hangs downward. Height is `min(45% pagesH, availableBelow)`, where
+    `below = (1 − progress) × pagesH`, `gap = 4.6% × pagesH`, and
+    `availableBelow = below − gap` when `below > gap`, otherwise `below`. Hidden if under
+    `1 dp`. V-notch at `72%` from the top (`28%` from the bottom). At the 108.8 dp reference:
+    22%/50% → `41.2 dp`, 67% → `26.0 dp`, 69% → `24.2 dp` (last hanging).
+  - **At/above 70% (flipped)**: the ribbon flips so its **bottom** edge sits on the fill
+    boundary and it extends **upward** into the green filled area at the full reference length
+    (`45% × pagesH ≈ 41.2 dp` at the 108.8 dp reference), with an inverted V-notch at the top
+    (`28%` of height from the top). No shrink/stub; the ribbon is always rendered from 70% to
+    100% and stays inside the page block. Length jumps at the threshold (`41.2 dp` flipped vs
+    `24.2 dp` at 69%, or `23.2 dp` if 70% were still hanging).
 - **Ribbon appearance**: plain Book Edge dark-green gradient
   `105deg` `#374D38 → #243828 16% → #1B2A1B 46% → #152216 78% → #0B130C`, woven texture and top
-  sheen, drop shadow `2px 3px 2px rgba(10,10,4,.5)`. **No gold trim**, side hairlines, rule
+  sheen, drop shadow `2px 3px 2px rgba(10,10,4,.5)` (mirrored vertically when flipped: sheen at
+  the bottom boundary edge and drop shadow `2px -3px`). **No gold trim**, side hairlines, rule
   under the number, or other gold accent is added.
 - **Current page number ONLY**: the current page label (`bookEdgePageNumberLabel(page,
   totalPages)`, null when total pages is unknown/≤ 0) is rendered as native Glance serif
   `Text` in solid gold `#F0DA9E` (the widget's existing gold accent tone; Glance Text has no
-  gradient support). It is centred horizontally on the ribbon and vertically in the ribbon body
-  above the V-notch: top padding `0.14em` of the page font, bottom padding `22%` of the ribbon
-  height. No total pages are shown anywhere.
-- **Near-100% stub rule**: the page number is hidden (`showPageNumber = false`) whenever the
-  ribbon is hidden, there is no page count, the measured text is wider than the ribbon minus
-  `0.35em` padding each side, or the usable ribbon body
-  (`ribbonHeight − topPad − 0.22 × ribbonHeight`) is shorter than the number line
-  (`1.05 × pageFont × fontScale`). At the 108.8 dp reference the ribbon stub is ~`3.66 dp` at
-  96% and renders without a number; the number hides roughly above ~77% progress at that size.
-  The ribbon itself still renders while its height is at least `1 dp`.
+  gradient support). It is centred horizontally on the ribbon and stays upright in both states.
+  - **Hanging (below 70%)**: vertically centred in the ribbon body above the bottom V-notch —
+    top padding `0.14em` of the page font, bottom padding `22%` of the ribbon height.
+  - **Flipped (at/above 70%)**: top padding `20%` of the ribbon height, bottom padding `8%` of
+    the ribbon height, so the number sits clear of the inverted V-notch at the top and is
+    visible at 70%, 75%, 90%, 96% and 99%.
+  No total pages are shown anywhere.
+- **Page number visibility**: the page number is hidden (`showPageNumber = false`) whenever the
+  ribbon is hidden (`showProgress = false` or ribbon height under `1 dp`), there is no page
+  count, the measured text is wider than the ribbon minus `0.35em` padding each side, or the
+  usable ribbon body is shorter than the number line (`1.05 × pageFont × fontScale`). For the
+  flipped `>= 70%` ribbon the full-height body fits the number line at normal font scale, so
+  the gold number is always shown from 70% to 100% (no hidden near-100% stub). Below 70% the
+  hanging ribbon can still shrink too short to fit the number at very large font scales and is
+  hidden then; the ribbon itself still renders while its height is at least `1 dp`.
 
 ## Materials and colours
 
@@ -133,7 +148,8 @@ gold page number on the ribbon. Sizes are derived at the 250×72 dp reference an
   `#EFE2C3 → #E8D7B7 13.8% → #E5D3B2 50% → #D9C5A4`; fine horizontal page rules every
   `9.2%` of pages height at 62% group opacity; subtle paper fibre noise and inset edge shadows.
 - **Ribbon**: gradient `105deg` `#374D38 → #243828 16% → #1B2A1B 46% → #152216 78% →
-  #0B130C`, woven texture and top sheen; drop shadow `2px 3px 2px rgba(10,10,4,.5)`.
+  #0B130C`, woven texture and top sheen; drop shadow `2px 3px 2px rgba(10,10,4,.5)` when
+  hanging, mirrored `2px -3px` with the sheen at the bottom edge when flipped.
 - **Page number**: gold `#F0DA9E` on the dark-green ribbon; no shadow/outline baked on Android.
 - **Coverless fallback**: leather `145deg` `#243820 → #182714 55% → #0D160C` with gold icon
   gradient `#F7E9C0 → #E2C17F 42% → #D0A75E 75% → #9C7740`.
@@ -141,10 +157,11 @@ gold page number on the ribbon. Sizes are derived at the 250×72 dp reference an
 ## Current examples in the mockup
 
 - 4×1 cell, transparent background; sample book *The Name of the Wind* by Patrick Rothfuss,
-  `7h 33m left`; gold page numbers `193` (67%), `63` (22%) and the 96% ribbon stub with its
-  number hidden. No percentage bubble, no total pages, no outside page numbers.
-- States shown: cover art, gold open-book icon fallback, 22% / 67% / 96% on light and dark
-  wallpapers.
+  `7h 33m left`; gold page numbers `193` (67%), `63` (22%), `424` (69%, last hanging) and
+  `431` (70%, flipped up) / `276` (96%, flipped up, number visible). No percentage bubble,
+  no total pages, no outside page numbers.
+- States shown: cover art, gold open-book icon fallback, 22% / 67% / 69% hanging and
+  70% / 96% flipped on light and dark wallpapers.
 - The mockup cell is 260.8×108.8 dp (the 3-column emulator grant), matching the v0.10.2 base
   and the emulator verification screenshots.
 

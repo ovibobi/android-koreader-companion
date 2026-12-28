@@ -67,8 +67,9 @@ private fun bookEdgeBookmarkTextStyle(
  * ribbon at the fore-edge) with the percentage speech bubble and total/outside
  * page numbers removed. Native Glance serif Text overlays the title, author,
  * time left and ONLY the current page number in gold, centred on the widened
- * ribbon bookmark. The number hides when the ribbon shrinks to a near-100%
- * stub (see [bookEdgeBookmarkLayout]).
+ * ribbon bookmark. Below 70% progress the ribbon hangs down from the fill
+ * boundary and can shrink near 100%; at/above 70% it flips upward at full
+ * length with the number always visible (see [bookEdgeBookmarkLayout]).
  */
 @Composable
 fun BookEdgeBookmarkWidgetContent(
@@ -241,7 +242,7 @@ fun BookEdgeBookmarkWidgetContent(
         }
 
         // Current page number in gold serif, centred on the plain dark-green
-        // ribbon bookmark (hidden when the ribbon is a near-100% stub).
+        // ribbon bookmark (always visible on the flipped >=70% ribbon).
         if (layout.showPageNumber && pageNumberText != null) {
             Box(
                 modifier = GlanceModifier
