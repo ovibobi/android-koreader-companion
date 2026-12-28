@@ -3,6 +3,25 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.0] - 2026-12-28
+
+### Added
+- Book Edge **option B** page-number layout: the current/total page numbers
+  moved outside the pages into the right gutter, stacked under the outside
+  percentage speech bubble as white serif text with a crisp dark outline and
+  hard drop shadow for legibility on light and dark wallpapers, with a
+  0.42 em gap under the bubble and automatic gutter widening so longer
+  numbers stay unclipped.
+- CI auto-release workflow: a version bump merged to `main` now builds, signs,
+  attests and publishes a GitHub Release and tag automatically when the tag
+  does not already exist.
+
+### Changed
+- Book Edge ribbon bookmark moved from between the text and progress columns
+  to the far-right fore-edge of the pages, still aligned to the green fill
+  boundary and shrinking near 100%, freeing the title/author text width.
+- Book Edge cover-art/spine panel widened to 23% of book width.
+
 ## [0.9.0] - 2026-12-28
 
 ### Added
