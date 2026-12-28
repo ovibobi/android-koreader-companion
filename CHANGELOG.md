@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.3] - 2026-12-28
+
+### Added
+- New separate **ninth** home-screen widget **KOReader - Book edge bookmark**:
+  a Book Edge variant built from the existing Book Edge implementation (the
+  existing Book Edge widget and all other widgets are unchanged) with the
+  percentage speech bubble and total/outside page numbers removed. It shows
+  only the current page number in gold (`#F0DA9E`) serif on the plain
+  dark-green ribbon bookmark at the far-right fore-edge (slightly widened per
+  Option A, with no gold trim or other gold accents), alongside the full-cell
+  width-only book, leather-framed cover art or gold open-book fallback, hard
+  covers, straight pages, title (1.2x), author, time-left (1.5x) and green
+  progress fill. The number hides when the ribbon shrinks to a near-100% stub.
+- Tracked Book Edge Bookmark HTML mockup and rules spec under `mockups/`
+  (`book-edge-bookmark.html`, `book-edge-bookmark.md`), with
+  `mockups/README.md` updated for the ninth widget.
+
+### Changed
+- README widget list updated from eight to nine widgets with the new
+  "KOReader - Book edge bookmark" widget.
+
 ## [0.10.2] - 2026-12-28
 
 ### Added
